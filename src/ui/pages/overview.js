@@ -119,8 +119,12 @@ function definitionPanel(kb) {
       : "";
   return `
     <div class="panel">
-      <h2>${icons.file}VIA definition</h2>
+      <h2>${icons.file}Custom keyboard JSON</h2>
       <p class="sub">${definitionStatus(kb)}</p>
+      <p class="sub">
+        Load the VIA/Vial definition JSON from your keyboard’s software. This provides its layout;
+        keymap and lighting controls still require a VIA-compatible interface.
+      </p>
       ${identifiedNote}
       ${boardPicker(kb)}
       <div class="btns">

@@ -22,6 +22,9 @@ Saved profiles, settings and definition files load as before; nothing to migrate
   for a keyboard allkeebs doesn't know before it's even plugged in, and lists saved definitions
   with a Remove button. Keyboards without a driver use a saved definition for their exact layout.
   Definitions stay in the browser (or on the computer, in the desktop app), as before.
+- **Custom VIA/Vial JSON from keyboard software.** The Keyboards page accepts definitions without a
+  USB id when you select a connected compatible keyboard. Importing updates all matching connected
+  keyboards immediately; removing a saved definition restores their database or firmware layout.
 
 ## 1.2.1 — 2026-11-14
 

@@ -1,13 +1,20 @@
 // Home page: connected keyboards and the "add a keyboard" card.
 
-import { hidSupport, hex4 } from "../../devices.js";
-import { listDefinitions, removeDefinition, saveDefinition } from "../../definitions.js";
+import { hidSupport, hex4, pickDatabaseBoard } from "../../devices.js";
+import {
+  definitionUsbId,
+  listDefinitions,
+  parseDefinition,
+  removeDefinition,
+  saveDefinition,
+} from "../../definitions.js";
 import { sizeClass } from "../../layouts.js";
 import { KeyboardView } from "../../render.js";
-import { connect, demo, openDevice, removeDevice } from "../connect.js";
+import { connect, demo, loadKeymapLabels, openDevice, removeDevice } from "../connect.js";
 import { $, $$, esc, icons, onDesktop, toast } from "../dom.js";
 import { layoutFor } from "../layout-choice.js";
 import { views } from "../loop.js";
+import { render } from "../shell.js";
 import { currentProfile, state } from "../state.js";
 
 const NO_HID = {
@@ -27,6 +34,9 @@ function addKeyboardCard() {
       : `<div class="notice">${icons.alert}<span>${NO_HID[support] || NO_HID.blocked}</span></div>`;
   const first = !state.devices.length;
   const hasDemo = state.devices.some((d) => d.demo);
+  const definitionTargets = state.devices.filter(
+    (kb) => !kb.demo && typeof kb.attachDefinition === "function",
+  );
   return `
     <div class="dev add ${first ? "big" : ""}">
       <h3>Add a keyboard</h3>
@@ -43,13 +53,30 @@ function addKeyboardCard() {
         ${hasDemo ? "" : `<button class="btn ghost lg" id="demoBtn">Try the demo board</button>`}
       </div>
       <div style="margin-top:10px">
-        <button class="btn ghost sm" id="addDefToggle">${icons.file}Add a keyboard definition (.json)</button>
+        <button class="btn ghost sm" id="addDefToggle">${icons.file}Add custom keyboard JSON</button>
       </div>
       <div id="addDefBox" hidden>
         <p class="sub" style="margin:12px 0">
-          For a keyboard allkeebs doesn’t know yet. Pick the .json the maker publishes for VIA, or paste
-          its text. allkeebs uses it automatically when that keyboard connects.
+          Load or paste the VIA/Vial definition JSON from your keyboard’s software. This adds its
+          exact layout, and enables VIA controls when the keyboard supports them. It won’t make a
+          proprietary keyboard protocol compatible.
         </p>
+        <label class="field">
+          <span>Use this keyboard if the JSON has no USB ID</span>
+          <select
+            class="inp"
+            id="addDefTarget"
+            ${definitionTargets.length ? "" : "disabled"}
+          >
+            <option value="">Select a connected keyboard…</option>
+            ${definitionTargets
+              .map(
+                (kb) =>
+                  `<option value="${esc(kb.id)}">${esc(kb.name)} · ${hex4(kb.vid)}:${hex4(kb.pid)}</option>`,
+              )
+              .join("")}
+          </select>
+        </label>
         <div class="btns">
           <label class="btn sm">
             ${icons.upload}Load .json
@@ -64,7 +91,10 @@ function addKeyboardCard() {
             <button class="btn ghost sm" id="addDefCancel">Cancel</button>
           </div>
         </div>
-        <p class="sub" style="margin-top:10px">The file stays ${onDesktop() ? "on this computer" : "in this browser"}.</p>
+        <p class="sub" style="margin-top:10px">
+          JSON with a USB ID is matched automatically. For JSON without one, connect the keyboard
+          and select it above. The file stays ${onDesktop() ? "on this computer" : "in this browser"}.
+        </p>
         <div id="defList"></div>
       </div>
     </div>`;
@@ -94,23 +124,64 @@ function renderSavedDefinitions() {
   if (!box) return;
   box.innerHTML = savedDefinitionsHtml();
   for (const b of $$("[data-rmdef]", box))
-    b.onclick = () => {
+    b.onclick = async () => {
       const vpid = Number(b.dataset.rmdef);
       removeDefinition(vpid);
-      toast("Removed the saved definition");
-      renderSavedDefinitions();
+      const connected = state.devices.filter(
+        (kb) => !kb.demo && kb.vid * 65536 + kb.pid === vpid && kb.attachDefinition,
+      );
+      const errors = [];
+      for (const kb of connected) {
+        try {
+          if (kb.family === "identified") {
+            await kb.attachDefinition({ def: null, source: null, error: null });
+          } else {
+            await pickDatabaseBoard(kb, kb.dbEntry?.name || "");
+            await loadKeymapLabels(kb);
+          }
+        } catch (e) {
+          errors.push(`${kb.name}: ${e.message}`);
+        }
+      }
+      if (errors.length)
+        toast(`Removed the saved definition, but couldn’t reload ${errors.join("; ")}`, "bad");
+      else toast("Removed the saved definition");
+      render();
     };
 }
 
 async function saveHomeDefinition(text) {
   try {
-    const entry = saveDefinition(text);
+    const def = parseDefinition(text);
+    let target;
+    if (!definitionUsbId(def)) {
+      const kb = state.devices.find((device) => device.id === $("#addDefTarget")?.value);
+      if (!kb || kb.demo)
+        throw new Error("Connect the keyboard and select it above to use JSON without a USB ID.");
+      target = { vid: kb.vid, pid: kb.pid };
+    }
+    const entry = saveDefinition(text, target);
+    const live = state.devices.filter(
+      (kb) =>
+        !kb.demo &&
+        kb.vid === entry.vid &&
+        kb.pid === entry.pid &&
+        typeof kb.attachDefinition === "function",
+    );
+    for (const kb of live) {
+      await kb.attachDefinition({ def, source: "file" });
+      await loadKeymapLabels(kb);
+    }
     toast(
-      `Saved ${entry.name} for ${hex4(entry.vid)}:${hex4(entry.pid)}. It loads when that keyboard connects`,
+      `Saved ${entry.name} for ${hex4(entry.vid)}:${hex4(entry.pid)}${
+        live.length
+          ? ` and applied it to the connected keyboard${live.length === 1 ? "" : "s"}`
+          : ". It loads when that keyboard connects"
+      }`,
     );
     $("#addDefPasteBox").hidden = true;
     $("#addDefPasteText").value = "";
-    renderSavedDefinitions();
+    render();
   } catch (e) {
     toast(e.message, "bad");
   }
@@ -165,7 +236,10 @@ export function pageHome(page) {
     df.onchange = () => {
       const file = df.files[0];
       if (!file) return;
-      file.text().then(saveHomeDefinition);
+      file
+        .text()
+        .then(saveHomeDefinition)
+        .catch((e) => toast(e.message, "bad"));
     };
   const dp = $("#addDefPaste");
   if (dp)
