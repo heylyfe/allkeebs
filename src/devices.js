@@ -669,6 +669,12 @@ async function viaAdapter(device, client, status, vialText) {
       kb.keymap = null;
       kb.matrix = null;
       kb.lighting = viaLighting(kb, via.parseViaMenus([BUILT_IN.qmk_rgb_matrix()]), true);
+      kb.name =
+        status.name && status.name !== "VIA keyboard"
+          ? status.name
+          : device.productName || "Keyboard";
+      kb.maker = "";
+      kb.dbEntry = null;
     }
   };
   await kb.attachDefinition(
@@ -982,6 +988,23 @@ async function identifiedAdapter(device, why) {
     assignCodes(layout);
     return layout;
   };
+  const updateFacts = () => {
+    kb.facts = [
+      ["Keys", kb.exactLayout ? kb.exactLayout.keys.length : "–"],
+      [
+        "Known from",
+        kb.definitionSource === "file"
+          ? "Your file"
+          : !e
+            ? "Its name"
+            : e.via
+              ? "VIA"
+              : e.hasLayout
+                ? "QMK"
+                : "Keyboard database",
+      ],
+    ];
+  };
   // Only a definition the user saved is used, and only that file is read: an identified
   // keyboard isn't expected to answer VIA, so nothing is sent to the keyboard.
   kb.attachDefinition = async (found) => {
@@ -1000,7 +1023,9 @@ async function identifiedAdapter(device, why) {
     } else {
       kb.choices = null;
       kb.exactLayout = dbLayout();
+      kb.name = e?.name || device.productName || "Keyboard";
     }
+    updateFacts();
   };
   const own = store.get(
     "def.file." + via.viaVendorProductId(device.vendorId, device.productId),
@@ -1015,21 +1040,6 @@ async function identifiedAdapter(device, why) {
   } else {
     await kb.attachDefinition({ def: null, source: null, error: null });
   }
-  kb.facts = [
-    ["Keys", kb.exactLayout ? kb.exactLayout.keys.length : "–"],
-    [
-      "Known from",
-      kb.definitionSource === "file"
-        ? "Your file"
-        : !e
-          ? "Its name"
-          : e.via
-            ? "VIA"
-            : e.hasLayout
-              ? "QMK"
-              : "Keyboard database",
-    ],
-  ];
   // A VIA board picked through its typing interface: VIA was never tried on this handle.
   // The settings live on a separate interface of the same keyboard, so say so and let the
   // UI offer to connect it, instead of claiming VIA failed.

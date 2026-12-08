@@ -75,6 +75,10 @@ const idless = JSON.stringify({
 });
 assert.equal(parseDefinition(idless).vendorId, 0);
 assert.throws(() => saveDefinition(idless), /which keyboard/);
+const assigned = saveDefinition(idless, { vid: 0x320f, pid: 0x5055 });
+assert.equal(assigned.vpid, 0x320f * 65536 + 0x5055);
+assert.equal(listDefinitions().find((d) => d.vpid === assigned.vpid).name, "Idless fixture");
+removeDefinition(assigned.vpid);
 
 // --- save, list, remove ------------------------------------------------------
 const saved = saveDefinition(text);
@@ -150,6 +154,15 @@ function fake(vid, pid, name, usagePage) {
   assert.equal(kb.exactLayout.keys.length, 6);
   assert.equal(kb.facts[0][0], "Keys");
   assert.equal(kb.facts[0][1], 6);
+  await kb.attachDefinition({ def: parseDefinition(idless), source: "file" });
+  assert.equal(kb.exactLayout.keys.length, 1);
+  assert.equal(kb.facts[0][1], 1);
+  assert.equal(kb.facts[1][1], "Your file");
+  await kb.attachDefinition({ def: null, source: null });
+  assert.equal(kb.exactLayout, null);
+  assert.equal(kb.name, "Unknown board");
+  assert.equal(kb.facts[0][1], "–");
+  assert.equal(kb.facts[1][1], "Its name");
   // No driver: layout and name only, never keymap or lighting writes.
   assert.equal(kb.keymap, null);
   assert.equal(kb.lighting, null);
