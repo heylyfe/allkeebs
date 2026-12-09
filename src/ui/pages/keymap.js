@@ -59,6 +59,14 @@ export async function tabKeymap(el, kb) {
           <button class="btn ghost sm" id="kmPasteLayer">Paste layer</button>
           <button class="btn ghost sm" id="kmStarter">Starter: transparent layer</button>
         </div>
+        <div style="margin:12px 0 0">
+          <select class="inp" id="kmStarterPick" style="max-width:260px">
+            <option value="">Starter layer…</option>
+            <option value="transparent">Transparent (KC_TRNS)</option>
+            <option value="blank">Blank (KC_NO)</option>
+            <option value="gaming">Gaming (disable Win keys)</option>
+          </select>
+        </div>
         <p class="sub" style="margin:12px 0 0">
           Layer 0 is what you type normally. The others switch on with Fn or a layer key.
         </p>
@@ -129,6 +137,33 @@ export async function tabKeymap(el, kb) {
       renderKeymapPanel();
       markDirty();
       toast("Layer " + layer + " set to transparent");
+    };
+  const starterPick = $("#kmStarterPick");
+  if (starterPick)
+    starterPick.onchange = () => {
+      const kind = starterPick.value;
+      if (!kind || !keymapEdit.layers) return;
+      const layer = keymapEdit.layer,
+        trns = 1,
+        none = 0;
+      keymapEdit.layers[layer].forEach((_, i) => {
+        let code = trns;
+        if (kind === "blank") code = none;
+        if (kind === "gaming") {
+          const k = hero.layout?.keys?.[i];
+          const label = (k?.label || "").toLowerCase();
+          if (label.includes("win") || label.includes("gui") || label.includes("super") || label.includes("meta"))
+            code = none;
+        }
+        const base = keymapEdit.layers[layer][i];
+        if (code === base) keymapEdit.edits.delete(`${layer}:${i}`);
+        else keymapEdit.edits.set(`${layer}:${i}`, code);
+      });
+      queueKeymap();
+      renderKeymapPanel();
+      markDirty();
+      toast("Starter applied: " + kind);
+      starterPick.value = "";
     };
   renderKeymapPanel();
   if (!keymapEdit.layers) {
@@ -234,6 +269,8 @@ export function renderKeymapPanel() {
         </p>
       </div>
       ${undo}
+      <button class="btn ghost sm" id="kmCopyKey">Copy key</button>
+      <button class="btn ghost sm" id="kmPasteKey">Paste key</button>
     </div>
     <div class="search" style="margin:0 0 12px;max-width:none">
       ${icons.search}
@@ -264,6 +301,28 @@ export function renderKeymapPanel() {
       queueKeymap();
       renderKeymapPanel();
       markDirty();
+    };
+  const ck = $("#kmCopyKey");
+  if (ck)
+    ck.onclick = () => {
+      store.set("km.key.clipboard", cur);
+      toast("Copied key");
+    };
+  const pk = $("#kmPasteKey");
+  if (pk)
+    pk.onclick = () => {
+      const code = store.get("km.key.clipboard", null);
+      if (code == null) {
+        toast("Nothing copied yet", "bad");
+        return;
+      }
+      const base = keymapEdit.layers[keymapEdit.layer]?.[keymapEdit.sel];
+      if (code === base) keymapEdit.edits.delete(key);
+      else keymapEdit.edits.set(key, code);
+      queueKeymap();
+      renderKeymapPanel();
+      markDirty();
+      toast("Pasted key");
     };
   $$("[data-code]", el).forEach(
     (b) =>

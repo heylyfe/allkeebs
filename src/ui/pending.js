@@ -2,8 +2,9 @@
 // pending-changes bar), so nothing is written to a keyboard by accident.
 
 import { $, esc, log, toast } from "./dom.js";
+import { keymapChangeLines } from "./keymap-diff.js";
 import { refreshCurrentTab } from "./pages/device.js";
-import { state } from "./state.js";
+import { PROFILE_FIELDS, profiles, state } from "./state.js";
 
 export function setPending(id, label, run, revert) {
   const i = state.pending.findIndex((p) => p.id === id);
@@ -42,8 +43,34 @@ export function renderPending() {
   const pv = $("#pPreview");
   if (pv)
     pv.onclick = () => {
-      const lines = state.pending.map((p) => "• " + p.label).join("\n");
-      window.alert("These changes will be written:\n" + lines);
+      const lines = [];
+      for (const p of state.pending) {
+        if (p.id === "km" && state.keymapEdit) {
+          const changeLines = keymapChangeLines(state.keymapEdit);
+          if (changeLines.length) lines.push(...changeLines);
+          else lines.push("• " + p.label);
+        } else if (p.id === "light" && state.lightSnap) {
+          const snap = state.lightSnap;
+          lines.push(`Lighting: ${snap.id} → ${state.profileId}`);
+          try {
+            const beforeVals = JSON.parse(snap.data);
+            const bi = profiles.findIndex((x) => x.id === snap.id);
+            const ai = profiles.findIndex((x) => x.id === state.profileId);
+            if (bi >= 0 && ai >= 0 && bi === ai) {
+              for (let j = 0; j < PROFILE_FIELDS.length; j++) {
+                const f = PROFILE_FIELDS[j];
+                if (beforeVals[bi][j] !== profiles[ai][f])
+                  lines.push(`  ${f}: ${beforeVals[bi][j]} → ${profiles[ai][f]}`);
+              }
+            }
+          } catch {
+            /* ignore */
+          }
+        } else {
+          lines.push("• " + p.label);
+        }
+      }
+      window.alert("These changes will be written:\n" + (lines.join("\n") || "(nothing)"));
     };
   $("#pDiscard").onclick = () => {
     for (const p of [...state.pending].reverse())
