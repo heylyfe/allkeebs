@@ -62,8 +62,12 @@ export function renderPending() {
 async function applyPending() {
   const items = [...state.pending];
   // Confirm bulk or multi-change writes before touching the keyboard.
-  if (items.length > 1 || items.some((p) => /\d+ keys/.test(p.label) && +p.label.match(/(\d+) keys/)[1] > 5)) {
-    if (!window.confirm("Apply " + items.map((p) => p.label).join(", ") + " to the keyboard?")) return;
+  if (
+    items.length > 1 ||
+    items.some((p) => /\d+ keys/.test(p.label) && +p.label.match(/(\d+) keys/)[1] > 5)
+  ) {
+    if (!window.confirm("Apply " + items.map((p) => p.label).join(", ") + " to the keyboard?"))
+      return;
   }
   const btn = $("#pApply");
   btn.disabled = true;

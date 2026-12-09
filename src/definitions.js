@@ -4,8 +4,8 @@
 // saved boards can be shown and removed. Nothing here runs any part of the JSON; it is
 // only parsed, validated and stored.
 
-import { viaVendorProductId } from "@openmouse/keyboard-protocol/via";
-import { parseDefinitionText, store } from "./devices.js";
+import { parseViaMenus, viaVendorProductId } from "@openmouse/keyboard-protocol/via";
+import { expandMenus, parseDefinitionText, store } from "./devices.js";
 
 /** Inputs bigger than this are refused before parsing (a VIA definition is a few KB). */
 export const MAX_DEFINITION_BYTES = 2 * 1024 * 1024;
@@ -131,13 +131,15 @@ export function describeDefinition(def) {
   const cols = matrix.cols || 0;
   const keys = Array.isArray(def?.keys) ? def.keys.length : 0;
   const menus = Array.isArray(def?.menus) ? def.menus : [];
-  const lightingItems = menus.flatMap((m) =>
+  const parsedMenus = parseViaMenus(expandMenus(menus));
+  const lightingItems = parsedMenus.flatMap((m) =>
     (m?.sections || []).flatMap((s) => s?.items || []),
   );
   const features = [];
   if (keys > 0) features.push("Exact layout and key test");
   if (keys > 0) features.push("Keymap editing");
-  if (lightingItems.length) features.push("Lighting controls (" + lightingItems.length + " board options)");
+  if (lightingItems.length)
+    features.push("Lighting controls (" + lightingItems.length + " board options)");
   if (def?.macroCount) features.push("Macros (" + def.macroCount + " slots)");
   if (def?.customKeycodes?.length) features.push("Custom keycodes");
   return {
@@ -147,7 +149,7 @@ export function describeDefinition(def) {
     rows,
     cols,
     keys,
-    menus: menus.length,
+    menus: parsedMenus.length,
     lightingItems: lightingItems.length,
     features,
   };

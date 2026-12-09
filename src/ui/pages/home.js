@@ -1,6 +1,8 @@
 // Home page: connected keyboards and the "add a keyboard" card.
 
 import { hidSupport, hex4, pickDatabaseBoard } from "../../devices.js";
+import { exactLayout, assignCodes } from "../../layouts.js";
+import * as via from "@openmouse/keyboard-protocol/via";
 import {
   definitionUsbId,
   describeDefinition,
@@ -57,6 +59,10 @@ function addKeyboardCard() {
         Can’t find your keyboard in the list?
         <button class="linkish" id="addAnyBtn">Show every HID device</button>
       </p>
+      <p class="sub" style="margin:8px 0 0">
+        Setting up a Rainy75?
+        <button class="linkish" data-go="supported">Open the Rainy75 setup guide</button>
+      </p>
       <div style="margin-top:10px">
         <button class="btn ghost sm" id="addDefToggle">${icons.file}Add custom keyboard JSON</button>
       </div>
@@ -92,6 +98,7 @@ function addKeyboardCard() {
         <div id="addDefPasteBox" hidden style="margin-top:10px">
           <textarea class="inp mono" id="addDefPasteText" rows="10" spellcheck="false" placeholder="Paste the definition .json here…"></textarea>
           <div id="defPreview" class="sub" style="margin:8px 0"></div>
+          <canvas id="defPreviewCanvas" style="width:100%;max-width:420px;margin:8px 0;display:none"></canvas>
           <div class="btns" style="margin-top:8px">
             <button class="btn sm" id="addDefUse">Use this definition</button>
             <button class="btn ghost sm" id="addDefCancel">Cancel</button>
@@ -255,13 +262,16 @@ export function pageHome(page) {
       $("#addDefPasteBox").hidden = false;
       $("#addDefPasteText").focus();
     };
-  const previewEl = $("#defPreview");
+    const previewEl = $("#defPreview");
+  const previewCanvas = $("#defPreviewCanvas");
   const ta = $("#addDefPasteText");
+  let previewView = null;
   if (ta && previewEl) {
     const renderPreview = () => {
       const text = ta.value.trim();
       if (!text) {
         previewEl.innerHTML = "";
+        if (previewCanvas) previewCanvas.style.display = "none";
         return;
       }
       try {
@@ -272,8 +282,24 @@ export function pageHome(page) {
           `<b>Preview: ${esc(info.name)}</b> · ${info.keys} keys · matrix ${info.rows}×${info.cols}` +
           (usb ? ` · USB ${hex4(usb.vid)}:${hex4(usb.pid)}` : " · no USB id (pick a keyboard below)") +
           `<br><span class="sub">Unlocks: ${esc(info.features.join(", ")) || "none"}</span>`;
+        if (previewCanvas) {
+          try {
+            const choices = via.viaLayoutChoices(def.labels, 0);
+            const keys = via.viaActiveKeys(def, choices);
+            const layout = exactLayout("def-preview", def.name, keys);
+            assignCodes(layout);
+            if (!previewView) previewView = new KeyboardView(previewCanvas, { mini: true });
+            previewView.setLayout(layout);
+            previewCanvas.style.display = "block";
+            previewView.resize();
+            previewView.draw(null, null);
+          } catch {
+            previewCanvas.style.display = "none";
+          }
+        }
       } catch (e) {
         previewEl.innerHTML = `<span style="color:var(--bad)">${esc(e.message)}</span>`;
+        if (previewCanvas) previewCanvas.style.display = "none";
       }
     };
     ta.oninput = renderPreview;

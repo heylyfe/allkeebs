@@ -584,7 +584,8 @@ export function renderBoardProfiles() {
       state.profileId = p.profileId;
       store.set("profile", p.profileId);
       const prof = profilesById.get(p.profileId) || profiles[0];
-      for (const f of PROFILE_FIELDS) if (p.values && p.values[f] !== undefined) prof[f] = p.values[f];
+      for (const f of PROFILE_FIELDS)
+        if (p.values && p.values[f] !== undefined) prof[f] = p.values[f];
       saveProfiles();
       renderTune();
       queueLighting();
@@ -624,7 +625,7 @@ export function renderPerKey() {
       btn.style.width = "28px";
       btn.style.height = "28px";
       btn.style.background = colors[i] || "#333";
-      btn.title = k.label || ("key " + i);
+      btn.title = k.label || "key " + i;
       btn.onclick = () => {
         const c = $("#pkColor").value;
         colors[i] = c;

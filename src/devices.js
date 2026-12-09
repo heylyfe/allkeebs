@@ -293,7 +293,7 @@ const BUILT_IN = {
   }),
 };
 
-const expandMenus = (menus) =>
+export const expandMenus = (menus) =>
   menus.flatMap((m) => (typeof m === "string" ? (BUILT_IN[m] ? [BUILT_IN[m]()] : []) : [m]));
 
 /** Raw VIA JSON (KLE keymap, as vendors publish it) to the served shape the parser reads. */

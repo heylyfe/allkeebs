@@ -19,6 +19,7 @@ globalThis.fetch = async () => {
 import assert from "node:assert/strict";
 import {
   MAX_DEFINITION_BYTES,
+  describeDefinition,
   listDefinitions,
   parseDefinition,
   removeDefinition,
@@ -65,6 +66,29 @@ assert.equal(def.name, "Definition fixture");
 assert.equal(def.vendorId, VID);
 assert.equal(def.productId, PID);
 assert.equal(def.keys.length, 6);
+
+// Preview summary: name, keys, matrix and unlocked features.
+const info = describeDefinition(def);
+assert.equal(info.name, "Definition fixture");
+assert.equal(info.keys, 6);
+assert.equal(info.rows, 2);
+assert.equal(info.cols, 3);
+assert.ok(info.features.includes("Exact layout and key test"));
+assert.ok(info.features.includes("Keymap editing"));
+
+// Built-in menu names are expanded, so lighting controls are reported.
+const def2 = parseDefinition(
+  JSON.stringify({
+    name: "Lit fixture",
+    vendorId: "0x1234",
+    productId: "0x5678",
+    matrix: { rows: 1, cols: 1 },
+    layouts: { keymap: [["0,0"]] },
+    menus: ["qmk_rgb_matrix"],
+  }),
+);
+const info2 = describeDefinition(def2);
+assert.ok(info2.features.some((f) => f.startsWith("Lighting controls")));
 
 // A definition that says nothing about its USB id is accepted for a connected keyboard,
 // but can't be saved for one from the Keyboards page.

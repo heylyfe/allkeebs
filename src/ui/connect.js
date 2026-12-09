@@ -143,6 +143,8 @@ export function openDevice(kb) {
     state.keymapEdit = null;
     state.macroEdit = null;
     state.viaValues = null;
+    state.lightSnap = null;
+    state.off = false;
   }
   go("device");
 }
