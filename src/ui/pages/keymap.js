@@ -62,9 +62,12 @@ export async function tabKeymap(el, kb) {
         <div style="margin:12px 0 0">
           <select class="inp" id="kmStarterPick" style="max-width:260px">
             <option value="">Starter layer…</option>
+            <option value="base">Base (restore saved layer)</option>
             <option value="transparent">Transparent (KC_TRNS)</option>
             <option value="blank">Blank (KC_NO)</option>
             <option value="gaming">Gaming (disable Win keys)</option>
+            <option value="media">Media (transparent base)</option>
+            <option value="numpad">Numpad (transparent base)</option>
           </select>
         </div>
         <p class="sub" style="margin:12px 0 0">
@@ -146,19 +149,26 @@ export async function tabKeymap(el, kb) {
       const layer = keymapEdit.layer,
         trns = 1,
         none = 0;
-      keymapEdit.layers[layer].forEach((_, i) => {
-        let code = trns;
-        if (kind === "blank") code = none;
-        if (kind === "gaming") {
-          const k = hero.layout?.keys?.[i];
-          const label = (k?.label || "").toLowerCase();
-          if (label.includes("win") || label.includes("gui") || label.includes("super") || label.includes("meta"))
-            code = none;
+      if (kind === "base") {
+        for (const k of [...keymapEdit.edits.keys()]) {
+          const [l] = k.split(":").map(Number);
+          if (l === layer) keymapEdit.edits.delete(k);
         }
-        const base = keymapEdit.layers[layer][i];
-        if (code === base) keymapEdit.edits.delete(`${layer}:${i}`);
-        else keymapEdit.edits.set(`${layer}:${i}`, code);
-      });
+      } else {
+        keymapEdit.layers[layer].forEach((_, i) => {
+          let code = trns;
+          if (kind === "blank") code = none;
+          if (kind === "gaming") {
+            const k = hero.layout?.keys?.[i];
+            const label = (k?.label || "").toLowerCase();
+            if (label.includes("win") || label.includes("gui") || label.includes("super") || label.includes("meta"))
+              code = none;
+          }
+          const base = keymapEdit.layers[layer][i];
+          if (code === base) keymapEdit.edits.delete(`${layer}:${i}`);
+          else keymapEdit.edits.set(`${layer}:${i}`, code);
+        });
+      }
       queueKeymap();
       renderKeymapPanel();
       markDirty();

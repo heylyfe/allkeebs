@@ -13,6 +13,7 @@ import { keyTestState, resetKeyTest, stopMatrix, tabKeyTest } from "./keytest.js
 import { tabLighting } from "./lighting.js";
 import { stopRecording, tabMacros } from "./macros.js";
 import { tabOverview } from "./overview.js";
+import { wirelessStatus } from "../wireless.js";
 import { currentProfile, state } from "../state.js";
 
 function tabsFor(kb) {
@@ -25,9 +26,9 @@ function tabsFor(kb) {
 }
 
 function wirelessNotice(kb) {
-  const text = ((kb.connection || "") + " " + (kb.connectionDetail || "")).toLowerCase();
-  if (!/bluetooth|wireless|2\.4/.test(text)) return "";
-  return `<div class="notice">${icons.alert}<span>This keyboard is connected over Bluetooth or 2.4 GHz. Switch it to wired (cable) mode before changing keymaps, lighting or macros.</span></div>`;
+  const s = wirelessStatus(kb);
+  if (!s.wireless) return "";
+  return `<div class="notice">${icons.alert}<span>${esc(s.message)}</span></div>`;
 }
 
 export function pageDevice(page) {

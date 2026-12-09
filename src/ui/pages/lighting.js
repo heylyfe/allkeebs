@@ -640,11 +640,20 @@ export function renderPerKey() {
   const apply = $("#pkApply");
   if (apply)
     apply.onclick = () => {
+      const colors = store.get(perKeyStoreKey(kb), {});
       if (!kb.lighting || typeof kb.lighting.setPerKey !== "function") {
         $("#pkStatus").textContent = "This board's driver doesn't expose per-key RGB yet.";
         toast("Per-key RGB isn't available for this board", "bad");
         return;
       }
-      toast("Applying per-key colours");
+      setPending(
+        "perkey",
+        `Per-key lighting (${Object.keys(colors).length} keys)`,
+        async () => {
+          await kb.lighting.setPerKey(colors);
+        },
+        () => {},
+      );
+      toast("Queued per-key colours for apply");
     };
 }

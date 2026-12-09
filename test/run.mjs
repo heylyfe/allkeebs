@@ -12,6 +12,7 @@ for (const t of [
   "settings-interface",
   "definitions",
   "keymap-diff",
+  "wireless",
   "profiles",
   "picker",
 ]) {
