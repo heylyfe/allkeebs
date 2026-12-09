@@ -7,6 +7,7 @@ import {
   viaValueToNumber,
 } from "@openmouse/keyboard-protocol/via";
 import { store } from "../../devices.js";
+import { boardProfileKey, readBoardProfiles, writeBoardProfiles } from "../board-profiles.js";
 import {
   FX,
   GROUPS,
@@ -526,18 +527,7 @@ async function renderBoard() {
   });
 }
 
-function boardProfileKey(kb) {
-  return "boardProfiles." + (kb.key || kb.id);
-}
-
-function readBoardProfiles(kb) {
-  const v = store.get(boardProfileKey(kb), []);
-  return Array.isArray(v) ? v : [];
-}
-
-function writeBoardProfiles(kb, list) {
-  store.set(boardProfileKey(kb), list);
-}
+export { boardProfileKey, readBoardProfiles, writeBoardProfiles } from "../board-profiles.js";
 
 export function renderBoardProfiles() {
   const el = $("#boardProfiles");
@@ -556,7 +546,7 @@ export function renderBoardProfiles() {
       <button class="btn sm" id="bpSave">Save current</button>
     </div>
     <div class="rows" id="bpList">
-      ${list.length ? list.map((p, i) => `<div class="row"><span>${esc(p.name)}</span><button class="btn ghost sm" data-bp="${i}">Apply</button></div>`).join("") : `<span class="sub">No saved setups yet</span>`}
+      ${list.length ? list.map((p, i) => `<div class="row"><span>${esc(p.name)}</span><span class="btns"><button class="btn ghost sm" data-bp="${i}">Apply</button><button class="btn ghost sm" data-bpd="${i}">Delete</button></span></div>`).join("") : `<span class="sub">No saved setups yet</span>`}
     </div>`;
   const save = $("#bpSave");
   if (save)
@@ -591,6 +581,18 @@ export function renderBoardProfiles() {
       queueLighting();
       markDirty();
       toast("Applied " + p.name);
+    };
+  });
+  $$("#bpList [data-bpd]").forEach((b) => {
+    b.onclick = () => {
+      const arr = readBoardProfiles(kb);
+      const i = +b.dataset.bpd;
+      if (!arr[i]) return;
+      const name = arr[i].name;
+      arr.splice(i, 1);
+      writeBoardProfiles(kb, arr);
+      toast("Removed " + name);
+      renderBoardProfiles();
     };
   });
 }

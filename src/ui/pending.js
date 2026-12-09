@@ -59,13 +59,13 @@ export function renderPending() {
   $("#pApply").onclick = applyPending;
 }
 
+import { needsApplyConfirmation } from "./confirmations.js";
+export { needsApplyConfirmation };
+
 async function applyPending() {
   const items = [...state.pending];
   // Confirm bulk or multi-change writes before touching the keyboard.
-  if (
-    items.length > 1 ||
-    items.some((p) => /\d+ keys/.test(p.label) && +p.label.match(/(\d+) keys/)[1] > 5)
-  ) {
+  if (needsApplyConfirmation(items)) {
     if (!window.confirm("Apply " + items.map((p) => p.label).join(", ") + " to the keyboard?"))
       return;
   }

@@ -11,6 +11,7 @@ for (const t of [
   "regressions",
   "settings-interface",
   "definitions",
+  "profiles",
   "picker",
 ]) {
   await build({
