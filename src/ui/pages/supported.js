@@ -9,6 +9,7 @@ import { WOOTING_PRODUCTS } from "@openmouse/keyboard-protocol/wooting";
 import { hex4, store } from "../../devices.js";
 import { keyboardDb } from "../../kbdb.js";
 import { $, $$, esc, icons } from "../dom.js";
+import { queueCompatReport } from "../compat-report.js";
 import { state } from "../state.js";
 
 const MAX_DB_HITS = 40;
@@ -237,16 +238,17 @@ export function pageSupported(page) {
   const send = $("#crSend");
   if (send)
     send.onclick = () => {
-      const report = {
-        model: $("#crModel").value.trim(),
-        usb: $("#crUsb").value.trim(),
+      const res = queueCompatReport({
+        model: $("#crModel").value,
+        usb: $("#crUsb").value,
         result: $("#crResult").value,
-        notes: $("#crNotes").value.trim(),
-        at: new Date().toISOString(),
-      };
-      const list = store.get("compat.reports", []);
-      list.push(report);
-      store.set("compat.reports", list);
+        notes: $("#crNotes").value,
+      });
+      if (!res.ok) {
+        $("#crStatus").textContent = res.errors.join(" ");
+        toast(res.errors[0] || "Report not saved", "bad");
+        return;
+      }
       $("#crStatus").textContent = "Report saved. Thank you.";
       toast("Report saved");
     };

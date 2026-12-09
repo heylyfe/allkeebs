@@ -8,6 +8,7 @@ import { adopt } from "./ui/connect.js";
 import { toast } from "./ui/dom.js";
 import { loop, markDirty } from "./ui/loop.js";
 import { renderPending } from "./ui/pending.js";
+import { initUpdateNotice } from "./ui/update-notice.js";
 import { ROUTES, applyTheme, go, render, renderSide, shell } from "./ui/shell.js";
 import { state } from "./ui/state.js";
 
@@ -16,6 +17,7 @@ function boot() {
   state.route = ROUTES.includes(h) && h !== "device" ? h : "keyboards";
   shell();
   render();
+  initUpdateNotice();
   requestAnimationFrame(loop);
   window.addEventListener("resize", () => {
     drawAscii();
