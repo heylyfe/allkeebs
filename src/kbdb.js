@@ -131,6 +131,24 @@ export function keyboardDb() {
         built: raw.built,
 
         /**
+         * Every USB id the database knows, as { vendorId, productId } pairs, for the device
+         * picker. A keyboard is listed by the browser even when its collections don't look
+         * like a keyboard, so boards with only vendor-specific interfaces still show up.
+         */
+        usbIds() {
+          const seen = new Set(),
+            out = [];
+          const add = (id) => {
+            if (!Number.isInteger(id) || id < 0 || seen.has(id)) return;
+            seen.add(id);
+            out.push({ vendorId: id >>> 16, productId: id & 0xffff });
+          };
+          for (const b of raw.boards) add(b[0]);
+          for (const b of ids) add(b[0]);
+          return out;
+        },
+
+        /**
          * The entry for a USB id: a board with a layout first, then an identified keyboard.
          * When boards share the id, the one the user picked wins, then one whose name appears
          * in the name the keyboard reports, then the first. `others` lists the rest.

@@ -121,6 +121,39 @@ function storedFileExists(vpid) {
 }
 
 /**
+ * Summarise a parsed definition for the preview: name, key count, matrix size,
+ * and which features it unlocks (keymap, lighting, macros). Used by the custom
+ * JSON import preview.
+ */
+export function describeDefinition(def) {
+  const matrix = def?.matrix || {};
+  const rows = matrix.rows || 0;
+  const cols = matrix.cols || 0;
+  const keys = Array.isArray(def?.keys) ? def.keys.length : 0;
+  const menus = Array.isArray(def?.menus) ? def.menus : [];
+  const lightingItems = menus.flatMap((m) =>
+    (m?.sections || []).flatMap((s) => s?.items || []),
+  );
+  const features = [];
+  if (keys > 0) features.push("Exact layout and key test");
+  if (keys > 0) features.push("Keymap editing");
+  if (lightingItems.length) features.push("Lighting controls (" + lightingItems.length + " board options)");
+  if (def?.macroCount) features.push("Macros (" + def.macroCount + " slots)");
+  if (def?.customKeycodes?.length) features.push("Custom keycodes");
+  return {
+    name: def?.name || "Unnamed keyboard",
+    vendorId: def?.vendorId,
+    productId: def?.productId,
+    rows,
+    cols,
+    keys,
+    menus: menus.length,
+    lightingItems: lightingItems.length,
+    features,
+  };
+}
+
+/**
  * The definitions saved on this device, as { vpid, vid, pid, name } entries. Includes
  * def.file.* entries saved before the list existed, so they can be managed too.
  */

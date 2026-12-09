@@ -6,7 +6,7 @@ import { LOGITECH_KEYBOARD_PRODUCTS } from "@openmouse/keyboard-protocol/logitec
 import { RAZER_KEYBOARD_PRODUCTS } from "@openmouse/keyboard-protocol/razer";
 import { STEELSERIES_KEYBOARD_PRODUCTS } from "@openmouse/keyboard-protocol/steelseries";
 import { WOOTING_PRODUCTS } from "@openmouse/keyboard-protocol/wooting";
-import { hex4 } from "../../devices.js";
+import { hex4, store } from "../../devices.js";
 import { keyboardDb } from "../../kbdb.js";
 import { $, $$, esc, icons } from "../dom.js";
 import { state } from "../state.js";
@@ -88,6 +88,22 @@ export function pageSupported(page) {
       so it knows the model and layout without you importing anything. The drivers from the
       OpenMouse project then decide what can be changed.
     </p>
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>Rainy75 setup guide</h2>
+          <p class="sub">Connect the right interface, load its VIA JSON, and fix detection</p>
+        </div>
+      </div>
+      <ol class="sub" style="margin:0;padding-left:18px;line-height:1.7">
+        <li>Plug the Rainy75 in with a cable. Wireless mode can hide the settings interface.</li>
+        <li>Open allkeebs in Chrome or Edge and click Connect keyboard, then pick the entry whose USB id is 320f:5055.</li>
+        <li>If only a typing entry appears, click "Show every HID device" and pick the VIA interface (usage page 0xff60).</li>
+        <li>Load its VIA definition: the built-in database has it; if not, paste the maker's .json on the Keyboards page.</li>
+        <li>If it isn't detected, switch the board to wired mode, close VIA or the vendor app, and try again.</li>
+        <li>For a Vial build, the layout is read from the board itself, so no file is needed.</li>
+      </ol>
+    </div>
     <div class="search">
       ${icons.search}
       <input class="inp" id="supQ" placeholder="Search keyboards or makers" value="${esc(state.supQ || "")}">
@@ -115,7 +131,27 @@ export function pageSupported(page) {
       has checked it on real hardware. Keyboards that only work with their maker’s app, like most
       Corsair, HyperX and ASUS boards, still get identified, a layout and the key test, but their
       lighting can’t be changed here.
-    </p>`;
+    </p>
+    <div class="panel" style="margin-top:16px">
+      <div class="panel-head">
+        <div>
+          <h2>Compatibility report</h2>
+          <p class="sub">Send an anonymized model, USB id and driver result to improve the database</p>
+        </div>
+      </div>
+      <label class="field"><span>Model name</span><input class="inp" id="crModel" placeholder="e.g. Rainy75"></label>
+      <label class="field"><span>USB id (vendor:product)</span><input class="inp" id="crUsb" placeholder="320f:5055"></label>
+      <label class="field"><span>Result</span>
+        <select class="inp" id="crResult">
+          <option value="worked">Worked</option>
+          <option value="partial">Partially worked</option>
+          <option value="failed">Did not work</option>
+        </select>
+      </label>
+      <label class="field"><span>Notes</span><textarea class="inp" id="crNotes" rows="3" placeholder="What worked or didn't"></textarea></label>
+      <div class="btns"><button class="btn sm" id="crSend">Send report</button></div>
+      <p class="sub" id="crStatus"></p>
+    </div>`;
   let DB = null;
   const drawDb = () => {
     if (!DB) return;
@@ -198,4 +234,20 @@ export function pageSupported(page) {
     drawDb();
   };
   draw();
+  const send = $("#crSend");
+  if (send)
+    send.onclick = () => {
+      const report = {
+        model: $("#crModel").value.trim(),
+        usb: $("#crUsb").value.trim(),
+        result: $("#crResult").value,
+        notes: $("#crNotes").value.trim(),
+        at: new Date().toISOString(),
+      };
+      const list = store.get("compat.reports", []);
+      list.push(report);
+      store.set("compat.reports", list);
+      $("#crStatus").textContent = "Report saved. Thank you.";
+      toast("Report saved");
+    };
 }

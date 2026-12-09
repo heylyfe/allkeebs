@@ -6,6 +6,7 @@ import { markDirty } from "../loop.js";
 import { hero } from "./device.js";
 import { dropPending, setPending } from "../pending.js";
 import { state } from "../state.js";
+import { store } from "../../devices.js";
 
 export function keymapState(i) {
   const keymapEdit = state.keymapEdit,
@@ -52,6 +53,12 @@ export async function tabKeymap(el, kb) {
           </div>
         </div>
         <div class="caps" id="kmLayers">${layerButtons}</div>
+        <div class="btns" style="margin:12px 0 0">
+          <button class="btn ghost sm" id="kmReset">Reset to keyboard</button>
+          <button class="btn ghost sm" id="kmCopyLayer">Copy layer</button>
+          <button class="btn ghost sm" id="kmPasteLayer">Paste layer</button>
+          <button class="btn ghost sm" id="kmStarter">Starter: transparent layer</button>
+        </div>
         <p class="sub" style="margin:12px 0 0">
           Layer 0 is what you type normally. The others switch on with Fn or a layer key.
         </p>
@@ -67,6 +74,62 @@ export async function tabKeymap(el, kb) {
         markDirty();
       }),
   );
+  const resetBtn = $("#kmReset");
+  if (resetBtn)
+    resetBtn.onclick = async () => {
+      keymapEdit.edits.clear();
+      dropPending("km");
+      keymapEdit.layers = null;
+      await tabKeymap($("#tab"), kb);
+      toast("Keymap reset to what’s on the keyboard");
+    };
+  // Copy/paste the whole current layer's pending+saved keycodes.
+  const copyBtn = $("#kmCopyLayer");
+  if (copyBtn)
+    copyBtn.onclick = () => {
+      if (!keymapEdit.layers) return;
+      const layer = keymapEdit.layers[keymapEdit.layer];
+      const edits = {};
+      for (const [k, v] of keymapEdit.edits) {
+        const [l, i] = k.split(":").map(Number);
+        if (l === keymapEdit.layer) edits[i] = v;
+      }
+      const merged = layer.map((c, i) => (edits[i] !== undefined ? edits[i] : c));
+      store.set("km.clipboard", { layer: merged });
+      toast("Copied layer " + keymapEdit.layer);
+    };
+  const pasteBtn = $("#kmPasteLayer");
+  if (pasteBtn)
+    pasteBtn.onclick = () => {
+      const clip = store.get("km.clipboard", null);
+      if (!clip?.layer) {
+        toast("Nothing copied yet", "bad");
+        return;
+      }
+      if (!keymapEdit.layers) return;
+      const target = keymapEdit.layers[keymapEdit.layer];
+      clip.layer.forEach((code, i) => {
+        if (target[i] !== code) keymapEdit.edits.set(`${keymapEdit.layer}:${i}`, code);
+      });
+      queueKeymap();
+      renderKeymapPanel();
+      markDirty();
+      toast("Pasted into layer " + keymapEdit.layer);
+    };
+  const starterBtn = $("#kmStarter");
+  if (starterBtn)
+    starterBtn.onclick = () => {
+      if (!keymapEdit.layers) return;
+      const layer = keymapEdit.layer;
+      const trns = 1; // KC_TRNS
+      keymapEdit.layers[layer].forEach((_, i) => {
+        keymapEdit.edits.set(`${layer}:${i}`, trns);
+      });
+      queueKeymap();
+      renderKeymapPanel();
+      markDirty();
+      toast("Layer " + layer + " set to transparent");
+    };
   renderKeymapPanel();
   if (!keymapEdit.layers) {
     try {

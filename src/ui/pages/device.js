@@ -24,6 +24,12 @@ function tabsFor(kb) {
   return t;
 }
 
+function wirelessNotice(kb) {
+  const text = ((kb.connection || "") + " " + (kb.connectionDetail || "")).toLowerCase();
+  if (!/bluetooth|wireless|2\.4/.test(text)) return "";
+  return `<div class="notice">${icons.alert}<span>This keyboard is connected over Bluetooth or 2.4 GHz. Switch it to wired (cable) mode before changing keymaps, lighting or macros.</span></div>`;
+}
+
 export function pageDevice(page) {
   const kb = state.cur;
   const tabs = tabsFor(kb);
@@ -51,6 +57,7 @@ export function pageDevice(page) {
       </div>
       <button class="btn sm" id="discBtn">${icons.unplug}${kb.demo ? "Remove" : "Disconnect"}</button>
     </div>
+    ${wirelessNotice(kb)}
     <div class="hero"><canvas id="hero"></canvas></div>
     <div class="layout-row" id="layoutRow"></div>
     <div class="tabs" role="tablist">${tabButtons}</div>

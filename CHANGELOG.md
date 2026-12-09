@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+- **More keyboards appear in the device list.** The list now offers every USB id in the
+  built-in keyboard database, not just keyboards that expose a normal keyboard or VIA
+  collection. Boards whose settings live on a vendor-only interface used to be missing from
+  the list, so they could not be connected at all.
+- **Show every HID device.** The Keyboards page has this link under **Connect keyboard** for a
+  keyboard the database doesn't know. It opens the list with every HID device, no filters.
+- **Custom JSON preview.** Pasting a definition now shows its key count, matrix size, USB id and
+  which features it unlocks before it is saved.
+- **Rainy75 setup guide.** A checklist on the Supported keyboards page covers wired mode, the right
+  interface, loading its VIA JSON and troubleshooting detection.
+- **Keyboard profiles.** Save the current lighting setup under a name on the Lighting tab and apply
+  it again later, per keyboard.
+- **Safer keymap editing.** Reset to what's on the keyboard, undo, copy/paste layers, starter
+  transparent layers, and a confirmation for larger writes.
+- **Wireless status hint.** Boards connected over Bluetooth or 2.4 GHz show a notice to use wired
+  mode for configuration.
+- **Compatibility reports.** Submit an anonymized model, USB id and driver result from the
+  Supported keyboards page.
+- **Per-key lighting editor.** A visual grid for editing per-key colours where the driver supports it.
+- **Desktop release notes.** The About page lists the release notes and checks for a newer version.
+- **Before/after preview.** The pending-changes bar can show exactly what will be written.
+
 ## 1.3.0 — 2026-11-15
 
 Saved profiles, settings and definition files load as before; nothing to migrate.

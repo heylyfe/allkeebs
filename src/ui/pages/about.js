@@ -1,6 +1,6 @@
 // About and credits.
 
-import { AUTHOR, SOURCE_URL, VERSION, esc, icons, onDesktop } from "../dom.js";
+import { AUTHOR, SOURCE_URL, VERSION, $, esc, icons, onDesktop } from "../dom.js";
 
 const CREDITS = [
   [
@@ -144,6 +144,7 @@ export function pageAbout(page) {
     : `<span class="sub" style="margin:0">The full source is published alongside this site</span>`;
   const reportLink = SOURCE_URL ? ` · ${externalLink(SOURCE_URL, "Report a problem")}` : "";
 
+  const releaseNotes = `Release notes for ${VERSION}: wider keyboard picker, custom JSON preview, Rainy75 setup guide, per-board profiles, undo and reset for keymaps, wireless status hints, compatibility reports, and desktop polish.`;
   page.innerHTML = `
     <h1>About allkeebs</h1>
     <p class="lede">
@@ -170,6 +171,14 @@ export function pageAbout(page) {
             <a class="btn ghost sm" href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank"
               rel="noopener noreferrer">Read the licence</a>
           </div>
+        </div>
+        <div class="panel">
+          <h2>Release notes</h2>
+          <p class="sub" style="margin:0">${esc(releaseNotes)}</p>
+          <div class="btns" style="margin-top:10px">
+            <button class="btn ghost sm" id="checkUpdate">Check for updates</button>
+          </div>
+          <p class="sub" id="updateStatus" style="margin-top:8px"></p>
         </div>
         <div class="panel">
           <h2>Privacy</h2>
@@ -203,4 +212,20 @@ export function pageAbout(page) {
       </div>
     </div>
     <p class="sub" style="margin-top:24px">Version ${VERSION}${reportLink}</p>`;
+  const cu = $("#checkUpdate");
+  if (cu)
+    cu.onclick = async () => {
+      const s = $("#updateStatus");
+      s.textContent = "Checking";
+      try {
+        const r = await fetch("./version.json", { cache: "no-store" });
+        if (!r.ok) throw new Error("no version file");
+        const j = await r.json();
+        if (j.version && j.version !== VERSION)
+          s.textContent = "A newer version (" + j.version + ") is available. Refresh to update.";
+        else s.textContent = "You are up to date.";
+      } catch {
+        s.textContent = "Couldn't check for updates right now.";
+      }
+    };
 }

@@ -64,10 +64,36 @@ const ANY_KEYBOARD = [
   { usagePage: 0x0c, usage: 0x01 },
 ];
 
-export async function pickKeyboards(any) {
-  return transport().request(
-    any ? [] : [...SUPPORTED_HID_FILTERS, ...SONIX_FILTERS, ...ANY_KEYBOARD],
+let pickerFilters = null;
+
+/**
+ * The filters the picker gets: every driver's collection, any keyboard or media-key
+ * collection, and every USB id in the keyboard database. The USB ids matter because a
+ * keyboard whose collections are all vendor-specific (no 0x01:0x06, no 0xFF60) would not be
+ * listed otherwise. Built once; the database is only unpacked when the picker opens.
+ */
+async function keyboardFilters() {
+  if (pickerFilters) return pickerFilters;
+  let known = [];
+  try {
+    known = (await keyboardDb()).usbIds();
+  } catch {
+    /* identify by usage alone */
+  }
+  const seen = new Set();
+  pickerFilters = [...SUPPORTED_HID_FILTERS, ...SONIX_FILTERS, ...ANY_KEYBOARD, ...known].filter(
+    (f) => {
+      const key = [f.vendorId, f.productId, f.usagePage, f.usage].join(":");
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    },
   );
+  return pickerFilters;
+}
+
+export async function pickKeyboards(any) {
+  return transport().request(any ? [] : await keyboardFilters());
 }
 
 /**

@@ -33,6 +33,8 @@ You can try everything with the **demo board** before plugging anything in.
 
 Keyboards without a tick are still recognised and drawn with the right layout, but allkeebs can't change those settings yet. The **Supported keyboards** page inside allkeebs lets you search the full list.
 
+**My keyboard isn't in the list.** Click **Show every HID device** under **Connect keyboard**. That lists every HID device the computer has, so you can pick a keyboard that the database doesn't know.
+
 **My VIA keyboard shows "guessed" lighting or no keymap.** That board isn't in the built-in list yet. Load or paste the VIA/Vial definition JSON from its keyboard software on the keyboard's **Overview** tab. You can also add it from **Add custom keyboard JSON** on the Keyboards page. If the JSON has no USB ID, connect the keyboard and select it there. allkeebs remembers the definition, and the file never leaves your browser. This supports VIA/Vial definition JSON, not arbitrary backup files or proprietary keyboard protocols.
 
 **It says it's the typing interface, or VIA didn't answer.** A keyboard shows up several times in the device list, and only its settings interface can change anything. Click **Connect its settings interface** on the keyboard's Overview tab and pick the one entry it offers. If VIA really doesn't answer, allkeebs now shows the error: use a cable (not the 2.4 GHz dongle or Bluetooth) and close VIA or the maker's app first.

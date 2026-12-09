@@ -3,6 +3,7 @@
 import { hidSupport, hex4, pickDatabaseBoard } from "../../devices.js";
 import {
   definitionUsbId,
+  describeDefinition,
   listDefinitions,
   parseDefinition,
   removeDefinition,
@@ -52,6 +53,10 @@ function addKeyboardCard() {
         <button class="btn ${first ? "primary" : ""} lg" id="addBtn">${icons.plug}Connect keyboard</button>
         ${hasDemo ? "" : `<button class="btn ghost lg" id="demoBtn">Try the demo board</button>`}
       </div>
+      <p class="sub" style="margin:10px 0 0">
+        Can’t find your keyboard in the list?
+        <button class="linkish" id="addAnyBtn">Show every HID device</button>
+      </p>
       <div style="margin-top:10px">
         <button class="btn ghost sm" id="addDefToggle">${icons.file}Add custom keyboard JSON</button>
       </div>
@@ -86,6 +91,7 @@ function addKeyboardCard() {
         </div>
         <div id="addDefPasteBox" hidden style="margin-top:10px">
           <textarea class="inp mono" id="addDefPasteText" rows="10" spellcheck="false" placeholder="Paste the definition .json here…"></textarea>
+          <div id="defPreview" class="sub" style="margin:8px 0"></div>
           <div class="btns" style="margin-top:8px">
             <button class="btn sm" id="addDefUse">Use this definition</button>
             <button class="btn ghost sm" id="addDefCancel">Cancel</button>
@@ -223,6 +229,8 @@ export function pageHome(page) {
       ${addKeyboardCard()}
     </div>`;
   $("#addBtn").onclick = () => connect(false);
+  const any = $("#addAnyBtn");
+  if (any) any.onclick = () => connect(true);
   const db = $("#demoBtn");
   if (db) db.onclick = demo;
   const dt = $("#addDefToggle");
@@ -247,6 +255,29 @@ export function pageHome(page) {
       $("#addDefPasteBox").hidden = false;
       $("#addDefPasteText").focus();
     };
+  const previewEl = $("#defPreview");
+  const ta = $("#addDefPasteText");
+  if (ta && previewEl) {
+    const renderPreview = () => {
+      const text = ta.value.trim();
+      if (!text) {
+        previewEl.innerHTML = "";
+        return;
+      }
+      try {
+        const def = parseDefinition(text);
+        const info = describeDefinition(def);
+        const usb = definitionUsbId(def);
+        previewEl.innerHTML =
+          `<b>Preview: ${esc(info.name)}</b> · ${info.keys} keys · matrix ${info.rows}×${info.cols}` +
+          (usb ? ` · USB ${hex4(usb.vid)}:${hex4(usb.pid)}` : " · no USB id (pick a keyboard below)") +
+          `<br><span class="sub">Unlocks: ${esc(info.features.join(", ")) || "none"}</span>`;
+      } catch (e) {
+        previewEl.innerHTML = `<span style="color:var(--bad)">${esc(e.message)}</span>`;
+      }
+    };
+    ta.oninput = renderPreview;
+  }
   const du = $("#addDefUse");
   if (du) du.onclick = () => saveHomeDefinition($("#addDefPasteText").value);
   const dc = $("#addDefCancel");

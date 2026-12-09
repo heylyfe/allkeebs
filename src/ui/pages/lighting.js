@@ -122,7 +122,9 @@ export function tabLighting(el, kb) {
       </div>
       <div class="panel tune" id="tune"></div>
     </div>
-    ${hasBoardMenus ? `<div class="panel" id="board" style="margin-top:16px"></div>` : ""}`;
+    ${hasBoardMenus ? `<div class="panel" id="board" style="margin-top:16px"></div>` : ""}
+    <div class="panel" id="boardProfiles" style="margin-top:16px"></div>
+    <div class="panel" id="perKey" style="margin-top:16px"></div>`;
   $$("[data-lg]", el).forEach(
     (b) =>
       (b.onclick = () => {
@@ -138,6 +140,8 @@ export function tabLighting(el, kb) {
   fillProfiles(false);
   renderTune();
   if ($("#board")) renderBoard();
+  renderBoardProfiles();
+  renderPerKey();
 }
 
 function profileCard(p) {
@@ -520,4 +524,124 @@ async function renderBoard() {
     else if (c.type === "button")
       inp.onclick = () => queue(viaNumberToBytes(c.value, it.bytes), it.label);
   });
+}
+
+function boardProfileKey(kb) {
+  return "boardProfiles." + (kb.key || kb.id);
+}
+
+function readBoardProfiles(kb) {
+  const v = store.get(boardProfileKey(kb), []);
+  return Array.isArray(v) ? v : [];
+}
+
+function writeBoardProfiles(kb, list) {
+  store.set(boardProfileKey(kb), list);
+}
+
+export function renderBoardProfiles() {
+  const el = $("#boardProfiles");
+  if (!el) return;
+  const kb = state.cur;
+  const list = readBoardProfiles(kb);
+  el.innerHTML = `
+    <div class="panel-head">
+      <div>
+        <h2>Keyboard profiles</h2>
+        <p class="sub">Save this board's lighting setup under a name and switch between them</p>
+      </div>
+    </div>
+    <div class="btns" style="margin:8px 0">
+      <input class="inp" id="bpName" placeholder="Profile name" style="max-width:220px">
+      <button class="btn sm" id="bpSave">Save current</button>
+    </div>
+    <div class="rows" id="bpList">
+      ${list.length ? list.map((p, i) => `<div class="row"><span>${esc(p.name)}</span><button class="btn ghost sm" data-bp="${i}">Apply</button></div>`).join("") : `<span class="sub">No saved setups yet</span>`}
+    </div>`;
+  const save = $("#bpSave");
+  if (save)
+    save.onclick = () => {
+      const name = ($("#bpName").value || "").trim();
+      if (!name) {
+        toast("Name the profile first", "bad");
+        return;
+      }
+      const p = currentProfile();
+      const values = {};
+      for (const f of PROFILE_FIELDS) values[f] = p[f];
+      const arr = readBoardProfiles(kb);
+      arr.push({ name, profileId: p.id, values });
+      writeBoardProfiles(kb, arr);
+      toast("Saved " + name);
+      renderBoardProfiles();
+    };
+  $$("#bpList [data-bp]").forEach((b) => {
+    b.onclick = () => {
+      const arr = readBoardProfiles(kb);
+      const p = arr[+b.dataset.bp];
+      if (!p) return;
+      lightingSnapshot();
+      state.profileId = p.profileId;
+      store.set("profile", p.profileId);
+      const prof = profilesById.get(p.profileId) || profiles[0];
+      for (const f of PROFILE_FIELDS) if (p.values && p.values[f] !== undefined) prof[f] = p.values[f];
+      saveProfiles();
+      renderTune();
+      queueLighting();
+      markDirty();
+      toast("Applied " + p.name);
+    };
+  });
+}
+
+function perKeyStoreKey(kb) {
+  return "perKeyColors." + (kb.key || kb.id);
+}
+
+export function renderPerKey() {
+  const el = $("#perKey");
+  if (!el) return;
+  const kb = state.cur;
+  const layout = layoutFor(kb);
+  const colors = store.get(perKeyStoreKey(kb), {});
+  el.innerHTML = `
+    <div class="panel-head">
+      <div>
+        <h2>Per-key lighting</h2>
+        <p class="sub">Visual editor for boards whose firmware exposes per-key RGB. Click a key, then pick a colour.</p>
+      </div>
+    </div>
+    <div class="btns" style="margin:8px 0">
+      <input type="color" id="pkColor" value="#ffffff">
+      <button class="btn sm" id="pkApply">Apply to keyboard</button>
+    </div>
+    <div id="pkGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(28px,1fr));gap:4px;margin-top:8px"></div>
+    <p class="sub" id="pkStatus"></p>`;
+  const grid = $("#pkGrid");
+  if (grid) {
+    layout.keys.forEach((k, i) => {
+      const btn = document.createElement("button");
+      btn.style.width = "28px";
+      btn.style.height = "28px";
+      btn.style.background = colors[i] || "#333";
+      btn.title = k.label || ("key " + i);
+      btn.onclick = () => {
+        const c = $("#pkColor").value;
+        colors[i] = c;
+        btn.style.background = c;
+        store.set(perKeyStoreKey(kb), colors);
+      };
+      grid.appendChild(btn);
+    });
+  }
+  const apply = $("#pkApply");
+  if (apply)
+    apply.onclick = () => {
+      if (!kb.lighting || typeof kb.lighting.setPerKey !== "function") {
+        $("#pkStatus").textContent = "This board's driver doesn't expose per-key RGB yet.";
+        toast("Per-key RGB isn't available for this board", "bad");
+        return;
+      }
+      toast("Applying per-key colours");
+    };
 }

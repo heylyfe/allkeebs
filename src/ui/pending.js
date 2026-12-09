@@ -35,9 +35,16 @@ export function renderPending() {
       <b>${n} ${n === 1 ? "change" : "changes"}</b> not on ${esc(where)} yet · ${esc(what)}
     </div>
     <div class="btns">
+      <button class="btn ghost sm" id="pPreview">Preview</button>
       <button class="btn ghost sm" id="pDiscard">Discard</button>
       <button class="btn primary sm" id="pApply">Apply</button>
     </div>`;
+  const pv = $("#pPreview");
+  if (pv)
+    pv.onclick = () => {
+      const lines = state.pending.map((p) => "• " + p.label).join("\n");
+      window.alert("These changes will be written:\n" + lines);
+    };
   $("#pDiscard").onclick = () => {
     for (const p of [...state.pending].reverse())
       try {
@@ -53,8 +60,12 @@ export function renderPending() {
 }
 
 async function applyPending() {
-  const items = [...state.pending],
-    btn = $("#pApply");
+  const items = [...state.pending];
+  // Confirm bulk or multi-change writes before touching the keyboard.
+  if (items.length > 1 || items.some((p) => /\d+ keys/.test(p.label) && +p.label.match(/(\d+) keys/)[1] > 5)) {
+    if (!window.confirm("Apply " + items.map((p) => p.label).join(", ") + " to the keyboard?")) return;
+  }
+  const btn = $("#pApply");
   btn.disabled = true;
   btn.textContent = "Applying";
   let ok = 0;
