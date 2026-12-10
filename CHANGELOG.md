@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.0 — 2026-12-10
+
+- **Use custom VIA/Vial keyboard JSON.** Load or paste the definition from your keyboard's
+  software, including definitions without a USB id by selecting a connected keyboard. Supported
+  keyboards use it immediately; the definition is saved locally and can be removed later.
+- **Keep connected keyboard details in sync.** Importing a definition updates matching connected
+  keyboards, and removing one restores the available database or firmware layout.
+
 ## 1.3.0 — 2026-11-15
 
 Saved profiles, settings and definition files load as before; nothing to migrate.
