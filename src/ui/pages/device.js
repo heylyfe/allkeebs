@@ -5,7 +5,8 @@ import { addHit } from "../../effects.js";
 import { PRESET_IDS, sizeClass } from "../../layouts.js";
 import { KeyboardView } from "../../render.js";
 import { removeDevice } from "../connect.js";
-import { $, $$, esc, icons } from "../dom.js";
+import { $, $$, esc, icons, toast } from "../dom.js";
+import { render } from "../shell.js";
 import { autoLayout, heroLayout, overrideOf } from "../layout-choice.js";
 import { markDirty, noteRealKey, views } from "../loop.js";
 import { keymapState, renderKeymapPanel, tabKeymap } from "./keymap.js";
@@ -13,7 +14,7 @@ import { keyTestState, resetKeyTest, stopMatrix, tabKeyTest } from "./keytest.js
 import { tabLighting } from "./lighting.js";
 import { stopRecording, tabMacros } from "./macros.js";
 import { tabOverview } from "./overview.js";
-import { wirelessStatus } from "../wireless.js";
+import { dismissWireless, wirelessStatus } from "../wireless.js";
 import { currentProfile, state } from "../state.js";
 
 function tabsFor(kb) {
@@ -27,8 +28,8 @@ function tabsFor(kb) {
 
 function wirelessNotice(kb) {
   const s = wirelessStatus(kb);
-  if (!s.wireless) return "";
-  return `<div class="notice">${icons.alert}<span>${esc(s.message)}</span></div>`;
+  if (!s.wireless || !s.message) return "";
+  return `<div class="notice">${icons.alert}<span>${esc(s.message)}</span> <button class="linkish" id="wiredOk">It’s wired</button></div>`;
 }
 
 export function pageDevice(page) {
@@ -64,6 +65,13 @@ export function pageDevice(page) {
     <div class="tabs" role="tablist">${tabButtons}</div>
     <div id="tab"></div>`;
   $("#discBtn").onclick = () => removeDevice(kb);
+  const wired = $("#wiredOk");
+  if (wired)
+    wired.onclick = () => {
+      dismissWireless(kb);
+      toast("Noted: no wireless hint for this keyboard again");
+      render();
+    };
   $$("[data-tab]").forEach(
     (b) =>
       (b.onclick = () => {

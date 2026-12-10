@@ -39,7 +39,7 @@ Keyboards without a tick are still recognised and drawn with the right layout, b
 
 **It says it's the typing interface, or VIA didn't answer.** A keyboard shows up several times in the device list, and only its settings interface can change anything. Click **Connect its settings interface** on the keyboard's Overview tab and pick the one entry it offers. If VIA really doesn't answer, allkeebs now shows the error: use a cable (not the 2.4 GHz dongle or Bluetooth) and close VIA or the maker's app first.
 
-## Desktop app (Windows)
+## Desktop app (Windows, macOS and Linux)
 
 There's also a desktop app with the same features, for when you'd rather not use Chrome or Edge.
 It adds **hotkey macros**: put any macro on a shortcut like Ctrl+Alt+M and it types the macro on
@@ -48,16 +48,18 @@ keyboard, even one without on-board macros, and nothing is sent to the keyboard.
 allowed reconnect on their own when you plug them back in. It can also start with Windows,
 quietly in the tray, if you turn that on in **Preferences**.
 
-**[Download for Windows → Releases](https://github.com/heylyfe/allkeebs/releases/latest)**: get
-the file ending in `-setup.exe`, open it and follow the installer. Until releases are code-signed
-(see below), Windows shows "Windows protected your PC": click **More info**, then **Run anyway**.
-PCs with Smart App Control turned on block unsigned apps completely. macOS and Linux builds may
-come later.
+**[Download → Releases](https://github.com/heylyfe/allkeebs/releases/latest)**: on Windows get the
+file ending in `-setup.exe`, open it and follow the installer. On macOS get the `.dmg`, and on
+Linux the `.deb` or `.AppImage`.
+Until releases are code-signed (see below), Windows shows "Windows protected your PC": click
+**More info**, then **Run anyway**. PCs with Smart App Control turned on block unsigned apps
+completely. The macOS and Linux builds are not code-signed yet either: on macOS, right-click
+allkeebs and choose **Open** the first time.
 
 ## Is it safe?
 
 - **Your changes are reversible.** allkeebs never updates firmware or puts a keyboard into its bootloader. Everything goes through the keyboard's normal settings, and nothing is sent until you press **Apply**.
-- **It's private.** There are no accounts, cookies, analytics or ads. Your profiles and settings stay in your browser (or on your computer, in the desktop app). The only outside request is to usevia.app, and only for a keyboard that isn't in the built-in list.
+- **It's private.** There are no accounts, cookies, analytics or ads. Your profiles and settings stay in your browser (or on your computer, in the desktop app). Outside requests go to usevia.app, and only for a keyboard that isn't in the built-in list, and to check for a newer release.
 
 ## Code signing policy
 
@@ -69,14 +71,16 @@ approved: free code signing provided by [SignPath.io](https://about.signpath.io)
 - Committers and reviewers: [heylyfe](https://github.com/heylyfe)
 - Approvers (each signed release is approved by hand): [heylyfe](https://github.com/heylyfe)
 
-**Privacy:** allkeebs sends nothing about you or your keyboards to any server. The one network
-request it makes is to usevia.app, to fetch the layout of a keyboard that isn't in its built-in
-list; that request contains only the keyboard's USB id. There are no accounts, analytics or
-update checks.
+**Privacy:** allkeebs sends nothing about you or your keyboards to any server. It makes two kinds
+of network request. One goes to usevia.app, to fetch the layout of a keyboard that isn't in its
+built-in list; that request contains only the keyboard's USB id. The other checks for a newer
+release: the website reads a `version.json` file next to the page, and the desktop app reads the
+latest GitHub release. A compatibility report leaves your device only when you send it yourself
+on GitHub. There are no accounts or analytics.
 
 ## Found a problem?
 
-[Open an issue](https://github.com/heylyfe/allkeebs/issues) with your keyboard's name and what happened. The **Preferences** page in allkeebs has an **Activity** log you can copy in.
+[Open an issue](https://github.com/heylyfe/allkeebs/issues) with your keyboard's name and what happened. The **Preferences** page in allkeebs has an **Activity** log you can copy in. The **Supported keyboards** page can make a compatibility report for you: it redacts the details and opens a GitHub issue with them filled in.
 
 ## Credits and licence
 

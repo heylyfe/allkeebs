@@ -7,7 +7,14 @@ import {
   viaValueToNumber,
 } from "@openmouse/keyboard-protocol/via";
 import { store } from "../../devices.js";
-import { boardProfileKey, readBoardProfiles, writeBoardProfiles } from "../board-profiles.js";
+import {
+  boardProfileKey,
+  keymapChanges,
+  keymapSnapshot,
+  profileContents,
+  readBoardProfiles,
+  writeBoardProfiles,
+} from "../board-profiles.js";
 import {
   FX,
   GROUPS,
@@ -534,19 +541,30 @@ export function renderBoardProfiles() {
   if (!el) return;
   const kb = state.cur;
   const list = readBoardProfiles(kb);
+  const keepsKeymap = !!state.keymapEdit?.layers?.length;
   el.innerHTML = `
     <div class="panel-head">
       <div>
         <h2>Keyboard profiles</h2>
-        <p class="sub">Save this board's lighting setup under a name and switch between them</p>
+        <p class="sub">
+          Save this board's lighting setup, and its keymap when that tab has read it, under a
+          name. Apply it later with one click.
+        </p>
       </div>
     </div>
     <div class="btns" style="margin:8px 0">
       <input class="inp" id="bpName" placeholder="Profile name" style="max-width:220px">
       <button class="btn sm" id="bpSave">Save current</button>
     </div>
+    <p class="sub" style="margin:0 0 8px">
+      ${
+        keepsKeymap
+          ? "This profile will include the keymap layers, with any changes you have queued."
+          : "This profile will hold lighting only. Open the Keymap tab first to include keys."
+      }
+    </p>
     <div class="rows" id="bpList">
-      ${list.length ? list.map((p, i) => `<div class="row"><span>${esc(p.name)}</span><span class="btns"><button class="btn ghost sm" data-bp="${i}">Apply</button><button class="btn ghost sm" data-bpd="${i}">Delete</button></span></div>`).join("") : `<span class="sub">No saved setups yet</span>`}
+      ${list.length ? list.map((p, i) => `<div class="row"><span>${esc(p.name)}<br><span class="sub">${esc(profileContents(p))}</span></span><span class="btns"><button class="btn ghost sm" data-bp="${i}">Apply</button><button class="btn ghost sm" data-bpd="${i}">Delete</button></span></div>`).join("") : `<span class="sub">No saved setups yet</span>`}
     </div>`;
   const save = $("#bpSave");
   if (save)
@@ -559,10 +577,13 @@ export function renderBoardProfiles() {
       const p = currentProfile();
       const values = {};
       for (const f of PROFILE_FIELDS) values[f] = p[f];
+      const keymap = keymapSnapshot(state.keymapEdit);
       const arr = readBoardProfiles(kb);
-      arr.push({ name, profileId: p.id, values });
+      arr.push({ name, profileId: p.id, values, ...(keymap ? { keymap } : {}) });
       writeBoardProfiles(kb, arr);
-      toast("Saved " + name);
+      toast(
+        `Saved ${name}${keymap ? ` with ${keymap.layerCount} keymap layers` : " (lighting only)"}`,
+      );
       renderBoardProfiles();
     };
   $$("#bpList [data-bp]").forEach((b) => {
@@ -570,17 +591,38 @@ export function renderBoardProfiles() {
       const arr = readBoardProfiles(kb);
       const p = arr[+b.dataset.bp];
       if (!p) return;
-      lightingSnapshot();
-      state.profileId = p.profileId;
-      store.set("profile", p.profileId);
+      if (!kb.lighting || !kb.keymap) {
+        toast("This keyboard can't take this profile", "bad");
+        return;
+      }
+      const changes = keymapChanges(p, state.keymapEdit);
       const prof = profilesById.get(p.profileId) || profiles[0];
+      lightingSnapshot();
       for (const f of PROFILE_FIELDS)
         if (p.values && p.values[f] !== undefined) prof[f] = p.values[f];
+      state.profileId = prof.id;
+      store.set("profile", state.profileId);
       saveProfiles();
+      state.off = false;
+      setPending(
+        "light",
+        `Profile: ${p.name}${changes.length ? ` + ${changes.length} keys` : ""}`,
+        async () => {
+          const now = currentProfile();
+          await lighting.apply({ ...now }, hardwareEffectFor(kb, now));
+          for (const c of changes) {
+            const got = await kb.keymap.set(c.layer, c.key, c.code);
+            if (state.keymapEdit?.layers?.[c.layer])
+              state.keymapEdit.layers[c.layer][c.key] = got ?? c.code;
+          }
+        },
+        restoreLighting,
+      );
       renderTune();
-      queueLighting();
       markDirty();
-      toast("Applied " + p.name);
+      toast(
+        `Queued ${p.name}${changes.length ? ` with ${changes.length} keys` : ""} for apply`,
+      );
     };
   });
   $$("#bpList [data-bpd]").forEach((b) => {
@@ -605,54 +647,94 @@ export function renderPerKey() {
   const el = $("#perKey");
   if (!el) return;
   const kb = state.cur;
-  const layout = layoutFor(kb);
-  const colors = store.get(perKeyStoreKey(kb), {});
+  const api = kb.lighting?.perKey;
+  if (!api) {
+    el.innerHTML = `
+      <div class="panel-head">
+        <div>
+          <h2>Per-key lighting</h2>
+          <p class="sub">Colour each key on its own, on boards whose firmware exposes per-key RGB.</p>
+        </div>
+      </div>
+      <p class="sub" style="margin:0">
+        This board's driver doesn't expose per-key RGB yet, so allkeebs has nothing to write.
+        Logitech keyboards that report per-key lighting zones have it, and so does the demo board.
+      </p>`;
+    return;
+  }
+  const count = Math.max(0, typeof api.count === "function" ? api.count() : Number(api.count) || 0);
+  const label = (i) => (typeof api.label === "function" ? api.label(i) : `Key ${i + 1}`);
+  const stored = store.get(perKeyStoreKey(kb), {});
+  const colors = stored && typeof stored === "object" ? { ...stored } : {};
+  const painted = () => Object.keys(colors).filter((i) => +i < count).length;
   el.innerHTML = `
     <div class="panel-head">
       <div>
         <h2>Per-key lighting</h2>
-        <p class="sub">Visual editor for boards whose firmware exposes per-key RGB. Click a key, then pick a colour.</p>
+        <p class="sub">
+          Click a zone, then pick a colour. Nothing is sent until you press Apply, and the
+          pending bar shows the count first.
+        </p>
       </div>
     </div>
     <div class="btns" style="margin:8px 0">
-      <input type="color" id="pkColor" value="#ffffff">
+      <input type="color" id="pkColor" value="#ffffff" aria-label="Colour for the next zone">
       <button class="btn sm" id="pkApply">Apply to keyboard</button>
+      <button class="btn ghost sm" id="pkClear">Clear all</button>
     </div>
     <div id="pkGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(28px,1fr));gap:4px;margin-top:8px"></div>
-    <p class="sub" id="pkStatus"></p>`;
+    <p class="sub" id="pkStatus" style="margin:8px 0 0">${painted()} of ${count} zones have a colour</p>`;
   const grid = $("#pkGrid");
+  const status = () => {
+    const n = $("#pkStatus");
+    if (n) n.textContent = `${painted()} of ${count} zones have a colour`;
+  };
   if (grid) {
-    layout.keys.forEach((k, i) => {
+    for (let i = 0; i < count; i++) {
       const btn = document.createElement("button");
       btn.style.width = "28px";
       btn.style.height = "28px";
       btn.style.background = colors[i] || "#333";
-      btn.title = k.label || "key " + i;
+      btn.title = label(i);
+      btn.setAttribute("aria-label", label(i));
       btn.onclick = () => {
         const c = $("#pkColor").value;
         colors[i] = c;
         btn.style.background = c;
         store.set(perKeyStoreKey(kb), colors);
+        status();
       };
       grid.appendChild(btn);
-    });
+    }
   }
+  const clear = $("#pkClear");
+  if (clear)
+    clear.onclick = () => {
+      for (const k of Object.keys(colors)) delete colors[k];
+      store.set(perKeyStoreKey(kb), colors);
+      renderPerKey();
+    };
   const apply = $("#pkApply");
   if (apply)
     apply.onclick = () => {
-      const colors = store.get(perKeyStoreKey(kb), {});
-      if (!kb.lighting || typeof kb.lighting.setPerKey !== "function") {
-        $("#pkStatus").textContent = "This board's driver doesn't expose per-key RGB yet.";
+      if (typeof kb.lighting.setPerKey !== "function") {
         toast("Per-key RGB isn't available for this board", "bad");
+        return;
+      }
+      const before = { ...colors };
+      const n = painted();
+      if (!n) {
+        toast("Pick a colour for at least one zone first", "bad");
         return;
       }
       setPending(
         "perkey",
-        `Per-key lighting (${Object.keys(colors).length} keys)`,
+        `Per-key lighting (${n} zones)`,
         async () => {
-          await kb.lighting.setPerKey(colors);
+          await kb.lighting.setPerKey({ ...colors });
+          store.set(perKeyStoreKey(kb), { ...colors });
         },
-        () => {},
+        () => store.set(perKeyStoreKey(kb), before),
       );
       toast("Queued per-key colours for apply");
     };

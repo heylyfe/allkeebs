@@ -1,6 +1,27 @@
 # Changelog
 
-## Unreleased
+## 1.5.0 — 2026-12-10
+
+- **Per-key lighting writes to real keyboards.** Logitech boards that report per-key lighting
+  zones take a colour per zone in one frame. The demo board has a zone for every key, so the
+  editor can be tried without hardware. Other boards say why they can't, instead of only failing
+  when Apply is pressed.
+- **Keyboard profiles save the keymap too.** When the Keymap tab has read the layers, Save current
+  stores them with the lighting. Applying the profile queues both, and the pending bar shows how
+  many keys it will write.
+- **Compatibility reports leave the device only when you send them.** Create report makes the
+  redacted report and offers a GitHub issue link with it filled in, plus a copy button. Before
+  this, reports stayed in the browser with no way to send them.
+- **Desktop update notice reads GitHub Releases.** The app shows the new version, installer size
+  and date from the latest release. The website keeps reading `version.json`.
+- **macOS and Linux installers.** The release workflow builds a universal macOS `.dmg` and Linux
+  `.deb` and `.AppImage` beside the Windows installers. They are not code-signed yet.
+- **Share a saved definition.** Each saved definition has a Share button. It downloads a copy
+  with the USB id filled in, so it can be attached to an issue and added to the database.
+- **Better wireless hint.** The connection text is a strong signal and a model name a weak one, so
+  a wired board called "Wireless 75" is not warned. **It’s wired** hides the hint for that board.
+
+## 1.4.0 — 2026-12-09
 
 - **More keyboards appear in the device list.** The list now offers every USB id in the
   built-in keyboard database, not just keyboards that expose a normal keyboard or VIA

@@ -53,3 +53,36 @@ export function listCompatReports() {
   const v = store.get("compat.reports", []);
   return Array.isArray(v) ? v : [];
 }
+
+const RESULT_LABELS = { worked: "Worked", partial: "Partially worked", failed: "Did not work" };
+
+/** The report as text a maintainer can read in an issue. */
+export function compatReportMarkdown(report) {
+  const lines = [
+    "### Keyboard compatibility report",
+    "",
+    `- Model: ${report.model}`,
+    `- USB id: ${report.usb}`,
+    `- Result: ${RESULT_LABELS[report.result] || report.result}`,
+  ];
+  if (report.driver) lines.push(`- Driver: ${report.driver}`);
+  if (report.notes) lines.push("", "Notes:", "", report.notes);
+  return lines.join("\n");
+}
+
+/**
+ * A GitHub new-issue link with the report filled in, or "" when the source URL is not a
+ * GitHub repository. Nothing is sent until the user presses Submit on GitHub.
+ */
+export function compatIssueUrl(report, sourceUrl) {
+  const base = String(sourceUrl || "")
+    .replace(/\.git$/, "")
+    .replace(/\/$/, "");
+  if (!/^https?:\/\/github\.com\/[^/]+\/[^/]+$/.test(base)) return "";
+  const params = new URLSearchParams({
+    title: `Compatibility report: ${report.model} (${report.usb})`,
+    body: compatReportMarkdown(report),
+    labels: "compatibility-report",
+  });
+  return `${base}/issues/new?${params}`;
+}

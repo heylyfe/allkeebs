@@ -19,11 +19,15 @@ globalThis.fetch = async () => {
 import assert from "node:assert/strict";
 import {
   MAX_DEFINITION_BYTES,
+  definitionFileName,
+  definitionIssueUrl,
   describeDefinition,
   listDefinitions,
   parseDefinition,
   removeDefinition,
   saveDefinition,
+  savedDefinitionText,
+  shareDefinitionText,
 } from "../src/definitions.js";
 import { openKeyboard } from "../src/devices.js";
 
@@ -89,6 +93,39 @@ const def2 = parseDefinition(
 );
 const info2 = describeDefinition(def2);
 assert.ok(info2.features.some((f) => f.startsWith("Lighting controls")));
+
+// Sharing fills in the USB id a file leaves out, so the copy is ready to attach to an issue.
+const shared = shareDefinitionText(
+  JSON.stringify({
+    name: "Shared fixture",
+    matrix: { rows: 1, cols: 1 },
+    layouts: { keymap: [["0,0"]] },
+  }),
+  { vid: 0x320f, pid: 0x5055 },
+);
+assert.equal(JSON.parse(shared).vendorId, 0x320f);
+assert.equal(JSON.parse(shared).productId, 0x5055);
+assert.throws(
+  () =>
+    shareDefinitionText(
+      JSON.stringify({
+        name: "No id",
+        matrix: { rows: 1, cols: 1 },
+        layouts: { keymap: [["0,0"]] },
+      }),
+    ),
+  /USB id/,
+);
+// A file that already names its keyboard keeps that id.
+assert.equal(JSON.parse(shareDefinitionText(text)).vendorId, "0xf00d");
+assert.equal(definitionFileName("Rainy 75!", 0x320f, 0x5055), "rainy-75-320f-5055.json");
+const issue = definitionIssueUrl(
+  { name: "Rainy75", vid: 0x320f, pid: 0x5055 },
+  "https://github.com/heylyfe/allkeebs",
+);
+assert.match(issue, /^https:\/\/github\.com\/heylyfe\/allkeebs\/issues\/new\?/);
+assert.match(issue, /Rainy75/);
+assert.equal(definitionIssueUrl({ name: "X" }, "https://example.com"), "");
 
 // A definition that says nothing about its USB id is accepted for a connected keyboard,
 // but can't be saved for one from the Keyboards page.

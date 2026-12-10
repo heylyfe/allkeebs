@@ -14,6 +14,8 @@ globalThis.localStorage = {
     validateCompatReport,
     queueCompatReport,
     redactText,
+    compatReportMarkdown,
+    compatIssueUrl,
   } = await import("../src/ui/compat-report.js");
 
   assert.deepEqual(parseUsbId("320f:5055"), { vid: 0x320f, pid: 0x5055 });
@@ -39,6 +41,18 @@ globalThis.localStorage = {
 
   // redactText standalone
   assert.equal(redactText("hi a@b.com"), "hi [redacted-email]");
+
+  // The report as issue text, and a GitHub link that carries it.
+  const md = compatReportMarkdown(report);
+  assert.match(md, /Rainy75/);
+  assert.match(md, /320f:5055/);
+  assert.match(md, /Worked/);
+  const url = compatIssueUrl(report, "https://github.com/heylyfe/allkeebs");
+  assert.match(url, /^https:\/\/github\.com\/heylyfe\/allkeebs\/issues\/new\?/);
+  assert.match(url, /title=Compatibility\+report/);
+  assert.match(url, /320f%3A5055/);
+  assert.equal(compatIssueUrl(report, "https://example.com/board"), "");
+  assert.equal(compatIssueUrl(report, ""), "");
 
   console.log("compat report passed");
 })().catch((e) => {

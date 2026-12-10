@@ -32,6 +32,33 @@ globalThis.localStorage = {
   values.set("allkeebs." + boardProfileKey(kb), JSON.stringify({ not: "an array" }));
   assert.deepEqual(readBoardProfiles(kb), []);
 
+  const { keymapSnapshot, keymapChanges, profileContents } = await import(
+    "../src/ui/board-profiles.js"
+  );
+
+  // The keymap snapshot merges queued edits into the keyboard's layers.
+  assert.equal(keymapSnapshot(null), null);
+  const edit = { layers: [[10, 11], [1, 1]], edits: new Map([["0:1", 12]]) };
+  assert.deepEqual(keymapSnapshot(edit), {
+    layerCount: 2,
+    layers: [
+      [10, 12],
+      [1, 1],
+    ],
+  });
+
+  // A saved profile with a keymap reports only the keys it would change.
+  const profile = { name: "Night", profileId: "monsoon", values: {}, keymap: keymapSnapshot(edit) };
+  const changes = keymapChanges(profile, { layers: [[10, 11], [1, 2]], edits: new Map() });
+  assert.deepEqual(changes, [
+    { layer: 0, key: 1, code: 12, before: 11 },
+    { layer: 1, key: 1, code: 1, before: 2 },
+  ]);
+  assert.deepEqual(keymapChanges({ name: "Light only" }, edit), []);
+  assert.deepEqual(keymapChanges(profile, null), []);
+  assert.equal(profileContents(profile), "Lighting + keymap (2 layers)");
+  assert.equal(profileContents({ name: "Light only" }), "Lighting");
+
   const { needsApplyConfirmation } = await import("../src/ui/confirmations.js");
   assert.equal(needsApplyConfirmation([{ id: "light", label: "Lighting: Calm" }]), false);
   assert.equal(

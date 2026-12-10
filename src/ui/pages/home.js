@@ -4,17 +4,21 @@ import { hidSupport, hex4, pickDatabaseBoard } from "../../devices.js";
 import { exactLayout, assignCodes } from "../../layouts.js";
 import * as via from "@openmouse/keyboard-protocol/via";
 import {
+  definitionFileName,
+  definitionIssueUrl,
   definitionUsbId,
   describeDefinition,
   listDefinitions,
   parseDefinition,
   removeDefinition,
   saveDefinition,
+  savedDefinitionText,
+  shareDefinitionText,
 } from "../../definitions.js";
 import { sizeClass } from "../../layouts.js";
 import { KeyboardView } from "../../render.js";
 import { connect, demo, loadKeymapLabels, openDevice, removeDevice } from "../connect.js";
-import { $, $$, esc, icons, onDesktop, toast } from "../dom.js";
+import { $, $$, SOURCE_URL, esc, icons, onDesktop, toast } from "../dom.js";
 import { layoutFor } from "../layout-choice.js";
 import { views } from "../loop.js";
 import { render } from "../shell.js";
@@ -125,7 +129,10 @@ function savedDefinitionsHtml() {
           (d) => `
         <div class="row">
           <span>${esc(d.name)} <span class="mono">${esc(hex4(d.vid))}:${esc(hex4(d.pid))}</span></span>
-          <button class="btn ghost sm" data-rmdef="${d.vpid}">Remove</button>
+          <span class="btns">
+            <button class="btn ghost sm" data-sharedef="${d.vpid}">Share</button>
+            <button class="btn ghost sm" data-rmdef="${d.vpid}">Remove</button>
+          </span>
         </div>`,
         )
         .join("")}
@@ -160,6 +167,36 @@ function renderSavedDefinitions() {
         toast(`Removed the saved definition, but couldn’t reload ${errors.join("; ")}`, "bad");
       else toast("Removed the saved definition");
       render();
+    };
+  // Share: a copy with the USB id filled in, ready to attach to an issue, so the keyboard
+  // can be added to the built-in database.
+  for (const b of $$("[data-sharedef]", box))
+    b.onclick = () => {
+      const vpid = Number(b.dataset.sharedef);
+      const entry = listDefinitions().find((d) => d.vpid === vpid);
+      const text = savedDefinitionText(vpid);
+      if (!entry || !text) {
+        toast("Couldn’t read that saved definition", "bad");
+        return;
+      }
+      let shared;
+      try {
+        shared = shareDefinitionText(text, { vid: entry.vid, pid: entry.pid });
+      } catch (e) {
+        toast(e.message, "bad");
+        return;
+      }
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([shared], { type: "application/json" }));
+      a.download = definitionFileName(entry.name, entry.vid, entry.pid);
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      const url = definitionIssueUrl(entry, SOURCE_URL);
+      toast(
+        `Saved ${a.download} with its USB id`,
+        "ok",
+        url ? { label: "Open issue", fn: () => window.open(url, "_blank", "noreferrer") } : undefined,
+      );
     };
 }
 

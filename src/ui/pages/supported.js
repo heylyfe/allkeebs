@@ -8,8 +8,12 @@ import { STEELSERIES_KEYBOARD_PRODUCTS } from "@openmouse/keyboard-protocol/stee
 import { WOOTING_PRODUCTS } from "@openmouse/keyboard-protocol/wooting";
 import { hex4, store } from "../../devices.js";
 import { keyboardDb } from "../../kbdb.js";
-import { $, $$, esc, icons } from "../dom.js";
-import { queueCompatReport } from "../compat-report.js";
+import { $, $$, SOURCE_URL, esc, icons, toast } from "../dom.js";
+import {
+  compatIssueUrl,
+  compatReportMarkdown,
+  queueCompatReport,
+} from "../compat-report.js";
 import { state } from "../state.js";
 
 const MAX_DB_HITS = 40;
@@ -150,8 +154,12 @@ export function pageSupported(page) {
         </select>
       </label>
       <label class="field"><span>Notes</span><textarea class="inp" id="crNotes" rows="3" placeholder="What worked or didn't"></textarea></label>
-      <div class="btns"><button class="btn sm" id="crSend">Send report</button></div>
+      <div class="btns"><button class="btn sm" id="crSend">Create report</button></div>
       <p class="sub" id="crStatus"></p>
+      <p class="sub" style="margin:0">
+        The report is redacted and kept on this device. You send it yourself on GitHub, and
+        nothing leaves this page until you press Submit there.
+      </p>
     </div>`;
   let DB = null;
   const drawDb = () => {
@@ -249,7 +257,21 @@ export function pageSupported(page) {
         toast(res.errors[0] || "Report not saved", "bad");
         return;
       }
-      $("#crStatus").textContent = "Report saved. Thank you.";
-      toast("Report saved");
+      const url = compatIssueUrl(res.report, SOURCE_URL);
+      const status = $("#crStatus");
+      status.innerHTML = url
+        ? `Report saved on this device. <a href="${esc(url)}" target="_blank" rel="noreferrer">Send it on GitHub</a> · <button class="linkish" id="crCopy">Copy report</button>`
+        : "Report saved on this device. Copy it into an issue on the project page.";
+      const copy = $("#crCopy");
+      if (copy)
+        copy.onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(compatReportMarkdown(res.report));
+            toast("Report copied");
+          } catch {
+            toast("Couldn’t copy. Open the report with the GitHub link instead", "bad");
+          }
+        };
+      toast("Report saved on this device");
     };
 }

@@ -111,6 +111,68 @@ export function removeDefinition(vpid) {
   );
 }
 
+/**
+ * The definition text with the USB id filled in, ready to attach to an issue. When the file
+ * has no id, the connected keyboard's id is used (connect it and select it first).
+ */
+export function shareDefinitionText(text, { vid, pid } = {}) {
+  const def = parseDefinition(text);
+  const json = JSON.parse(text);
+  if (!definitionUsbId(def)) {
+    if (!Number.isInteger(vid) || !Number.isInteger(pid))
+      throw new Error(
+        "Connect the keyboard and select it first, so the shared file can carry its USB id.",
+      );
+    json.vendorId = vid;
+    json.productId = pid;
+  }
+  return JSON.stringify(json, null, 2) + "\n";
+}
+
+/** A safe file name for a shared definition, e.g. rainy75-320f-5055.json. */
+export function definitionFileName(name, vid, pid) {
+  const slug =
+    String(name || "keyboard")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40) || "keyboard";
+  const hex = (n) => Number(n).toString(16).padStart(4, "0");
+  return `${slug}-${hex(vid)}-${hex(pid)}.json`;
+}
+
+/** The stored text of a saved definition, or null when it is missing. */
+export function savedDefinitionText(vpid) {
+  const t = store.get("def.file." + vpid, null);
+  return typeof t === "string" ? t : null;
+}
+
+/**
+ * A GitHub new-issue link asking for a keyboard to be added to the database, with the
+ * model and USB id filled in. The user attaches the shared JSON in the issue.
+ */
+export function definitionIssueUrl(entry, sourceUrl) {
+  const base = String(sourceUrl || "")
+    .replace(/\.git$/, "")
+    .replace(/\/$/, "");
+  if (!/^https?:\/\/github\.com\/[^/]+\/[^/]+$/.test(base)) return "";
+  const hex = (n) => Number(n).toString(16).padStart(4, "0");
+  const body = [
+    "I would like this keyboard added to the built-in database.",
+    "",
+    `- Model: ${entry.name}`,
+    `- USB id: ${hex(entry.vid)}:${hex(entry.pid)}`,
+    "",
+    "I attached its VIA definition JSON, with the USB id filled in.",
+  ].join("\n");
+  const params = new URLSearchParams({
+    title: `Keyboard definition: ${entry.name}`,
+    body,
+    labels: "keyboard-definition",
+  });
+  return `${base}/issues/new?${params}`;
+}
+
 /** A stored def.file exists, whatever findDefinition would make of its contents. */
 function storedFileExists(vpid) {
   try {

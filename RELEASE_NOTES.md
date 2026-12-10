@@ -1,5 +1,15 @@
 # allkeebs release notes
 
+## 1.5.0
+
+- Per-key lighting writes to Logitech boards that report per-key zones, and to the demo board.
+- Keyboard profiles save the keymap as well as the lighting, when the Keymap tab has read it.
+- Compatibility reports become a redacted GitHub issue, ready to send or copy.
+- The desktop app reads the latest GitHub release for its update notice, with installer size.
+- macOS (.dmg) and Linux (.deb, .AppImage) installers are published with the Windows ones.
+- Saved definitions have a Share button that fills in their USB id for an issue.
+- The wireless hint trusts the connection over the model name, and can be dismissed per board.
+
 ## 1.4.0
 
 - Compatibility reports: submit an anonymized model, USB id and driver result to improve the supported-keyboard database.

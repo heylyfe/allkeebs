@@ -434,6 +434,14 @@ async function findDefinition(vid, pid, vialText, reported = "") {
 
 const rgbOf = (p) => hsv(p.h, p.s / 100, 1).map((v) => Math.round(v * 255));
 
+/** "#rrggbb" as the red, green and blue bytes a per-key write takes. */
+const hexToRgb = (hex) => {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ""));
+  if (!m) return { red: 255, green: 255, blue: 255 };
+  const n = parseInt(m[1], 16);
+  return { red: (n >> 16) & 255, green: (n >> 8) & 255, blue: n & 255 };
+};
+
 const connText = (status) =>
   status.connectionType && status.connectionType !== "Unknown"
     ? status.connectionType
@@ -839,6 +847,7 @@ function logitechAdapter(device, client, status) {
   ];
   const zones = L.lighting?.rgbZones?.length > 0,
     solid = (L.lighting?.zones?.length || 0) > 0,
+    zoneIds = Array.isArray(L.lighting?.zones) ? L.lighting.zones : [],
     br = L.brightness;
   if (zones || solid) {
     const modes = zones ? ["Static", "Cycling", "Wave", "Breathing single"] : ["Static"];
@@ -846,6 +855,18 @@ function logitechAdapter(device, client, status) {
       kind: "logitech",
       effects: modes.map((m) => ({ name: m, value: m })),
       has: { color: true, brightness: !!br, speed: false, effect: zones },
+      // 0x8081 boards advertise separate addressable zones, one per key on most recent
+      // Logitech keyboards. Those zones take their own colours in one frame.
+      perKey: zoneIds.length
+        ? { count: zoneIds.length, label: (i) => `Zone ${zoneIds[i]}` }
+        : null,
+      async setPerKey(colors) {
+        const list = Object.entries(colors || {})
+          .map(([i, hex]) => ({ zone: zoneIds[+i], ...hexToRgb(hex) }))
+          .filter((c) => Number.isInteger(c.zone));
+        if (!list.length) return;
+        await client.setZoneColors(list, false);
+      },
       async apply(p, fw) {
         const [red, green, blue] = rgbOf(p);
         if (br) await client.setBrightness(Math.round(br.min + ((br.max - br.min) * p.br) / 100));
@@ -1240,8 +1261,16 @@ export function demoAdapter(layoutFor) {
       kind: "demo",
       effects: fx,
       has: { color: true, brightness: true, speed: true, effect: true },
+      // The demo board has a zone for every key, so per-key lighting can be tried here.
+      perKey: {
+        count: () => layoutFor(kb).keys.length,
+        label: (i) => layoutFor(kb).keys[i]?.label || `Key ${i + 1}`,
+      },
       async apply() {},
       async off() {},
+      async setPerKey(colors) {
+        store.set("demo.perKey", colors || {});
+      },
     },
     macros: {
       count: 16,

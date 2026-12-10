@@ -16,6 +16,7 @@ for (const t of [
   "update-notice",
   "wireless",
   "profiles",
+  "per-key",
   "picker",
 ]) {
   await build({
