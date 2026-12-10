@@ -130,6 +130,12 @@ export function pagePrefs(page) {
       toast("That isn’t an allkeebs backup", "bad");
       return;
     }
+    // Show what the backup would change before anything is written.
+    const changed = entries.filter(([k, v]) => localStorage.getItem(k) !== v).length;
+    if (!changed) {
+      toast("That backup matches what allkeebs already has");
+      return;
+    }
     const previous = new Map();
     try {
       for (const [k, v] of entries) {
@@ -148,7 +154,19 @@ export function pagePrefs(page) {
       return;
     }
     refreshStoredState();
-    toast("Backup restored");
+    toast("Backup restored", "", {
+      label: "Undo",
+      fn: () => {
+        for (const [k, v] of previous) {
+          try {
+            v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v);
+          } catch {
+            /* best effort */
+          }
+        }
+        refreshStoredState();
+      },
+    });
   };
   $("#pfReset").onclick = () => {
     const keep = {};
