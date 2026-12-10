@@ -15,7 +15,8 @@
 - **Desktop update notice reads GitHub Releases.** The app shows the new version, installer size
   and date from the latest release. The website keeps reading `version.json`.
 - **macOS and Linux installers.** The release workflow builds a universal macOS `.dmg` and Linux
-  `.deb` and `.AppImage` beside the Windows installers. They are not code-signed yet.
+  `.deb` and `.AppImage` beside the Windows installers. They are not code-signed yet. The normal
+  CI workflow builds all three platforms too, so a broken build shows up before a version tag.
 - **Share a saved definition.** Each saved definition has a Share button. It downloads a copy
   with the USB id filled in, so it can be attached to an issue and added to the database.
 - **Better wireless hint.** The connection text is a strong signal and a model name a weak one, so
