@@ -304,6 +304,7 @@ function renderTune() {
     ${lighting.note ? `<p class="sub">${esc(lighting.note)}</p>` : ""}
     <div class="btns">
       <button class="btn sm" id="tOff">${icons.power}Lights off</button>
+      <button class="btn ghost sm" id="tShare">${icons.file}Copy share link</button>
       ${lighting.handBack ? `<button class="btn sm" id="tBack">Hand back</button>` : ""}
       <button class="btn ghost sm" id="tReset">${icons.reset}Reset profile</button>
     </div>`;
@@ -360,6 +361,18 @@ function renderTune() {
       renderTune();
       markDirty();
     };
+  $("#tShare").onclick = async () => {
+    const data = btoa(
+      JSON.stringify({ id: p.id, h: p.h, s: p.s, br: p.br, speed: p.speed, fw: p.fw }),
+    );
+    const url = location.href.split("#")[0] + "#profile=" + data;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast("Share link copied. Opening it sets this profile");
+    } catch {
+      toast("Couldn’t copy the link. Your browser blocked the clipboard", "bad");
+    }
+  };
   $("#tOff").onclick = async () => {
     state.off = true;
     dropPending("light");

@@ -22,8 +22,68 @@ export function resetKeyTest() {
     chatter: 0,
     lastUp: {},
     outside: new Set(),
+    perKey: {},
     last: null,
   };
+}
+
+// The layout the test is running on: the board's own when Key test is a board tab, else the page's.
+const testLayout = () => (state.route === "device" ? hero?.layout : keyTestView?.layout);
+
+// Plain-text report of the run, for pasting into a support or warranty ticket.
+function keyTestReport(layout) {
+  const test = state.keyTest;
+  const lines = [
+    "allkeebs key test report",
+    `Keyboard: ${state.route === "device" && state.cur ? state.cur.name : "Not connected"}`,
+    `Layout: ${layout?.name || "unknown"}`,
+    `Keys tested: ${test.tested.size} of ${layout?.keys.length ?? 0}`,
+    `Presses: ${test.count}`,
+    `Chatter: ${test.chatter}`,
+    "",
+    "Key            Presses  Chatter",
+  ];
+  for (const k of layout?.keys ?? []) {
+    const s = test.perKey[k.i];
+    if (!s) continue;
+    lines.push(
+      `${String(k.label || k.code || k.i).padEnd(14)} ${String(s.presses).padEnd(8)} ${s.chatter}`,
+    );
+  }
+  if (test.outside.size) lines.push("", `Not on this layout: ${[...test.outside].join(", ")}`);
+  return lines.join("\n");
+}
+
+// Each "Start over" keeps a short summary of the run, so chatter can be compared over time.
+function saveKeyTestRun(layout) {
+  const test = state.keyTest;
+  if (!test.count) return;
+  const runs = store.get("keytest.runs", []);
+  runs.unshift({
+    at: Date.now(),
+    board: state.route === "device" && state.cur ? state.cur.name : "Not connected",
+    layout: layout?.name || "unknown",
+    presses: test.count,
+    chatter: test.chatter,
+  });
+  store.set("keytest.runs", runs.slice(0, 20));
+}
+
+function renderKeyTestHistory() {
+  const box = $("#ktHistory");
+  if (!box) return;
+  const runs = store.get("keytest.runs", []).slice(0, 5);
+  box.innerHTML = runs.length
+    ? `<p class="sub" style="margin:16px 0 0"><b>Previous runs</b></p>
+       <div class="rows">${runs
+         .map(
+           (r) => `<div class="row">
+             <span>${esc(new Date(r.at).toLocaleDateString())} · ${esc(r.board)} · ${esc(r.layout)}</span>
+             <span>${r.chatter} chatter of ${r.presses} presses</span>
+           </div>`,
+         )
+         .join("")}</div>`
+    : "";
 }
 
 resetKeyTest();
@@ -47,11 +107,15 @@ function keyTestMarkup(withMatrix) {
             <h2>Key test</h2>
             <p class="sub">Press every key. Keys turn solid while held and stay tinted once tested</p>
           </div>
-          <button class="btn ghost sm" id="ktReset">${icons.reset}Start over</button>
+          <div class="btns">
+            <button class="btn ghost sm" id="ktCopy">${icons.file}Copy report</button>
+            <button class="btn ghost sm" id="ktReset">${icons.reset}Start over</button>
+          </div>
         </div>
         <div class="figs" id="ktFigs"></div>
         ${withMatrix ? matrixSwitch : ""}
         <div id="ktOutside"></div>
+        <div id="ktHistory"></div>
       </div>
       <div class="panel">
         <h2>Events</h2>
@@ -106,13 +170,25 @@ function renderKeyTestStats() {
 
 function bindKeyTestControls() {
   $("#ktReset").onclick = () => {
+    saveKeyTestRun(testLayout());
     resetKeyTest();
     renderKeyTestStats();
+    renderKeyTestHistory();
     markDirty();
+  };
+  $("#ktCopy").onclick = async () => {
+    const report = keyTestReport(testLayout());
+    try {
+      await navigator.clipboard.writeText(report);
+      toast("Key test report copied");
+    } catch {
+      toast("Couldn’t copy the report. Your browser blocked the clipboard", "bad");
+    }
   };
   const m = $("#ktMatrix");
   if (m) m.onchange = () => (m.checked ? startMatrix() : stopMatrix());
   renderKeyTestStats();
+  renderKeyTestHistory();
 }
 
 export function tabKeyTest(el, kb) {
@@ -250,6 +326,9 @@ function handleKey(e, down) {
       if (key) {
         test.down.add(key.i);
         test.tested.add(key.i);
+        const stat = test.perKey[key.i] || (test.perKey[key.i] = { presses: 0, chatter: 0 });
+        stat.presses++;
+        if (warn) stat.chatter++;
       } else test.outside.add(e.code);
     } else {
       test.lastUp[e.code] = now;

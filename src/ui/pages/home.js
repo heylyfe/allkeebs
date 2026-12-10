@@ -20,7 +20,9 @@ import { currentProfile, state } from "../state.js";
 const NO_HID = {
   missing:
     "This browser can’t reach USB keyboards. Open allkeebs in Chrome or Edge on a computer to " +
-    "connect one. The demo board works anywhere.",
+    "connect one. The demo board works anywhere. Or use the " +
+    '<a href="https://github.com/heylyfe/allkeebs/releases/latest" target="_blank" rel="noopener">Windows desktop app</a>, ' +
+    "which needs no browser support.",
   blocked:
     "This preview window blocks USB access. Download the allkeebs file and open it in Chrome or " +
     "Edge to connect a keyboard. The demo board works here.",

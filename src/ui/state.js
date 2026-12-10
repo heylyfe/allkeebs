@@ -64,6 +64,23 @@ loadProfiles();
 
 export const currentProfile = () => profilesById.get(state.profileId) || profiles[0];
 
+// Applies a profile from a share link (#profile=…). Only the lighting values are taken; bad input is ignored.
+export function applySharedProfile(encoded) {
+  let s;
+  try {
+    s = JSON.parse(atob(encoded));
+  } catch {
+    return;
+  }
+  const p = profilesById.get(s?.id);
+  if (!p) return;
+  for (const f of ["h", "s", "br", "speed"]) if (typeof s[f] === "number") p[f] = s[f];
+  if (s.fw === null || typeof s.fw === "string") p.fw = s.fw;
+  state.profileId = p.id;
+  saveProfiles();
+  store.set("profile", p.id);
+}
+
 export function reloadStoredState() {
   const prefs = store.get("prefs", {});
   state.prefs = Object.assign(

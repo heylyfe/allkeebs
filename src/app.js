@@ -9,11 +9,17 @@ import { toast } from "./ui/dom.js";
 import { loop, markDirty } from "./ui/loop.js";
 import { renderPending } from "./ui/pending.js";
 import { ROUTES, applyTheme, go, render, renderSide, shell } from "./ui/shell.js";
-import { state } from "./ui/state.js";
+import { applySharedProfile, state } from "./ui/state.js";
 
 function boot() {
   const h = location.hash.slice(1);
   state.route = ROUTES.includes(h) && h !== "device" ? h : "keyboards";
+  const shared = h.match(/^profile=(.+)$/);
+  if (shared) {
+    applySharedProfile(shared[1]);
+    // Drop the link so a reload doesn't set the profile again over later changes.
+    history.replaceState(null, "", location.pathname + location.search);
+  }
   shell();
   render();
   requestAnimationFrame(loop);
