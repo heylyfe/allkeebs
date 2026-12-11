@@ -79,7 +79,7 @@ function renderKeyTestHistory() {
          .map(
            (r) => `<div class="row">
              <span>${esc(new Date(r.at).toLocaleDateString())} · ${esc(r.board)} · ${esc(r.layout)}</span>
-             <span>${r.chatter} chatter of ${r.presses} presses</span>
+             <span>${esc(r.chatter)} chatter of ${esc(r.presses)} presses</span>
            </div>`,
          )
          .join("")}</div>`

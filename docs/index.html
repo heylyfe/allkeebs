@@ -133,7 +133,7 @@
 `)}function $h(e){let t=f.keyTest;if(!t.count)return;let r=M.get("keytest.runs",[]);r.unshift({at:Date.now(),board:f.route==="device"&&f.cur?f.cur.name:"Not connected",layout:e?.name||"unknown",presses:t.count,chatter:t.chatter}),M.set("keytest.runs",r.slice(0,20))}function Su(){let e=w("#ktHistory");if(!e)return;let t=M.get("keytest.runs",[]).slice(0,5);e.innerHTML=t.length?`<p class="sub" style="margin:16px 0 0"><b>Previous runs</b></p>
        <div class="rows">${t.map(r=>`<div class="row">
              <span>${P(new Date(r.at).toLocaleDateString())} \xB7 ${P(r.board)} \xB7 ${P(r.layout)}</span>
-             <span>${r.chatter} chatter of ${r.presses} presses</span>
+             <span>${P(r.chatter)} chatter of ${P(r.presses)} presses</span>
            </div>`).join("")}</div>`:""}Xt();function Ri(e){let t=f.keyTest;return{on:t.down.has(e)||t.mdown.has(e),tested:t.tested.has(e)}}function Ru(e){return`
     <div class="grid2">
       <div class="panel">
