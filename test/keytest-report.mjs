@@ -1,12 +1,15 @@
-// Key-test report and run history: they name the connected keyboard, and switch-matrix
-// presses are counted per key.
+// The real key-test page path: the report and the Previous runs rows name the connected
+// keyboard, and a switch-matrix read records presses per key.
+import "./keytest-page-setup.mjs";
 import assert from "node:assert/strict";
+import { state } from "../src/ui/state.js";
 import {
-  keyTestBoardName,
-  keyTestReportText,
-  keyTestRunSummary,
-  recordMatrixPresses,
-} from "../src/ui/keytest-report.js";
+  applyMatrixRead,
+  keyTestHistoryHtml,
+  keyTestReportFor,
+  resetKeyTest,
+  saveKeyTestRun,
+} from "../src/ui/pages/keytest.js";
 
 const layout = {
   name: "Test board",
@@ -17,67 +20,41 @@ const layout = {
   ],
 };
 
-function newTest() {
-  return {
-    down: new Set(),
-    mdown: new Set(),
-    tested: new Set(),
-    events: [],
-    count: 0,
-    chatter: 0,
-    lastUp: {},
-    outside: new Set(),
-    perKey: {},
-    last: null,
-  };
-}
+// A connected keyboard on its Key test tab, as pageDevice leaves the state.
+state.route = "device";
+state.tab = "keytest";
+state.cur = { name: "Rainy75" };
+resetKeyTest();
 
-// 1. A connected keyboard is named in the report and in the run history.
-const connected = { name: "Rainy75" };
-assert.equal(keyTestBoardName(connected), "Rainy75");
-assert.equal(keyTestBoardName(null), "Not connected");
+// A switch-matrix read through the page's own per-read function.
+applyMatrixRead([0, 2], layout);
+assert.equal(state.keyTest.count, 2);
+assert.deepEqual(state.keyTest.perKey[0], { presses: 1, chatter: 0 });
+assert.deepEqual(state.keyTest.perKey[2], { presses: 1, chatter: 0 });
+assert.equal(state.keyTest.last, "C");
+// A key held across two reads counts as one press.
+applyMatrixRead([0, 2], layout);
+assert.equal(state.keyTest.count, 2);
+assert.equal(state.keyTest.perKey[0].presses, 1);
+// Release, then press again.
+applyMatrixRead([], layout);
+applyMatrixRead([0], layout);
+assert.equal(state.keyTest.count, 3);
+assert.equal(state.keyTest.perKey[0].presses, 2);
 
-const test = newTest();
-test.count = 3;
-test.chatter = 1;
-test.tested.add(0);
-test.perKey[0] = { presses: 2, chatter: 1 };
-test.perKey[1] = { presses: 1, chatter: 0 };
-const report = keyTestReportText({ board: keyTestBoardName(connected), layout, test });
+// The report the Copy report button writes names the keyboard, not "Not connected".
+const report = keyTestReportFor(layout);
 assert.match(report, /^Keyboard: Rainy75$/m);
 assert.doesNotMatch(report, /Not connected/);
-assert.match(report, /^A +2 +1$/m);
-const run = keyTestRunSummary({ board: keyTestBoardName(connected), layout, test, at: 1234 });
-assert.equal(run.board, "Rainy75");
-assert.equal(run.presses, 3);
-assert.equal(run.chatter, 1);
-assert.equal(keyTestRunSummary({ board: "Rainy75", layout, test: newTest(), at: 1 }), null);
+assert.match(report, /^Keys tested: 2 of 3$/m);
+assert.match(report, /^A +2 +0$/m);
+assert.match(report, /^C +1 +0$/m);
 
-// 2. Switch-matrix presses are recorded per key.
-const matrixTest = newTest();
-const label = (i) => layout.keys[i].label;
-recordMatrixPresses(matrixTest, [0, 2], label);
-assert.equal(matrixTest.count, 2);
-assert.deepEqual(matrixTest.perKey[0], { presses: 1, chatter: 0 });
-assert.deepEqual(matrixTest.perKey[2], { presses: 1, chatter: 0 });
-assert.equal(matrixTest.last, "C");
-// A key held across two reads counts as one press.
-recordMatrixPresses(matrixTest, [0, 2], label);
-assert.equal(matrixTest.count, 2);
-assert.equal(matrixTest.perKey[0].presses, 1);
-// Release, then press again.
-recordMatrixPresses(matrixTest, [], label);
-recordMatrixPresses(matrixTest, [0], label);
-assert.equal(matrixTest.count, 3);
-assert.equal(matrixTest.perKey[0].presses, 2);
-
-const matrixReport = keyTestReportText({
-  board: keyTestBoardName(connected),
-  layout,
-  test: matrixTest,
-});
-assert.match(matrixReport, /^Keys tested: 2 of 3$/m);
-assert.match(matrixReport, /^A +2 +0$/m);
-assert.match(matrixReport, /^C +1 +0$/m);
+// "Start over" writes the run-history entry that the page renders.
+saveKeyTestRun(layout);
+const history = keyTestHistoryHtml();
+assert.match(history, /Rainy75/);
+assert.doesNotMatch(history, /Not connected/);
+assert.match(history, /0 chatter of 3 presses/);
 
 console.log("keytest report passed");
