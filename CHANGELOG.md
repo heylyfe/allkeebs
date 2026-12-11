@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.5.0 — 2026-12-11
+
+- **Keyboard setups.** Save the current lighting and waiting key edits as a named setup for
+  one keyboard, then bring it back in one click. Setups live only on this computer.
+- **Better custom JSON import.** Preview a definition's layout and what it unlocks before it
+  is saved, on the keyboard page and on the Keyboards page.
+- **Rainy75 setup guide.** On its Overview tab, a checklist for wired mode, the settings
+  interface, its VIA JSON and detection problems.
+- **See changes before you apply them.** Keymap and lighting changes show the exact keys and
+  settings that will be written. Large or multi-layer changes ask for a second confirmation.
+- **Safer keymap editing.** Undo the last edit, reset one layer, copy a key or a whole layer,
+  and starter layers for media, function and arrow keys.
+- **Compatibility reports.** Copy or open a GitHub issue with only the model, USB id and which
+  features worked, from a keyboard's Overview tab. No serial or personal data.
+- **Per-key colours.** Where a driver exposes them (supported Razer boards, and the demo
+  board), paint single keys. Nothing is written until you press Apply.
+- **Wireless status.** The keyboard header names Bluetooth or 2.4 GHz links, and the Overview
+  explains that settings need wired mode.
+- **Update notice.** About lists the version and can check GitHub for a newer release. Desktop
+  installers stay on the release page.
+
 ## 1.4.0 — 2026-12-10
 
 - **Use custom VIA/Vial keyboard JSON.** Load or paste the definition from your keyboard's

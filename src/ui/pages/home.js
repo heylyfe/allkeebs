@@ -11,6 +11,7 @@ import {
 import { sizeClass } from "../../layouts.js";
 import { KeyboardView } from "../../render.js";
 import { connect, demo, loadKeymapLabels, openDevice, removeDevice } from "../connect.js";
+import { definitionFeatures } from "../definition-preview.js";
 import { $, $$, esc, icons, onDesktop, toast } from "../dom.js";
 import { layoutFor } from "../layout-choice.js";
 import { views } from "../loop.js";
@@ -93,6 +94,7 @@ function addKeyboardCard() {
             <button class="btn ghost sm" id="addDefCancel">Cancel</button>
           </div>
         </div>
+        <div id="addDefPreview" hidden></div>
         <p class="sub" style="margin-top:10px">
           JSON with a USB ID is matched automatically. For JSON without one, connect the keyboard
           and select it above. The file stays ${onDesktop() ? "on this computer" : "in this browser"}.
@@ -152,9 +154,48 @@ function renderSavedDefinitions() {
     };
 }
 
-async function saveHomeDefinition(text) {
+// Validate the pasted text and show what it unlocks before anything is saved.
+function showHomePreview(text) {
+  const box = $("#addDefPreview");
+  if (!box) return null;
+  if (!text?.trim()) {
+    box.hidden = true;
+    box.innerHTML = "";
+    return null;
+  }
   try {
     const def = parseDefinition(text);
+    const rows = definitionFeatures(def)
+      .map(
+        (r) => `
+        <div class="cap-row">
+          ${r.on ? icons.check : icons.minus}
+          <div><b>${esc(r.title)}</b><small>${esc(r.detail)}</small></div>
+        </div>`,
+      )
+      .join("");
+    box.hidden = false;
+    box.innerHTML = `
+      <div class="panel" style="margin-top:16px">
+        <h2>Preview: ${esc(def.name || "Saved definition")}</h2>
+        <p class="sub">${def.matrix.rows} × ${def.matrix.cols} matrix. Nothing is saved yet. Press Use this definition to save it</p>
+        ${rows}
+      </div>`;
+    return def;
+  } catch (e) {
+    box.hidden = false;
+    box.innerHTML = `
+      <div class="panel" style="margin-top:16px">
+        <h2>Preview</h2>
+        <p class="sub">${esc(e.message)}</p>
+      </div>`;
+    return null;
+  }
+}
+
+async function saveHomeDefinition(text) {
+  try {
+    const def = showHomePreview(text) || parseDefinition(text);
     let target;
     if (!definitionUsbId(def)) {
       const kb = state.devices.find((device) => device.id === $("#addDefTarget")?.value);
@@ -240,7 +281,9 @@ export function pageHome(page) {
       if (!file) return;
       file
         .text()
-        .then(saveHomeDefinition)
+        .then((t) => {
+          if (showHomePreview(t)) void saveHomeDefinition(t);
+        })
         .catch((e) => toast(e.message, "bad"));
     };
   const dp = $("#addDefPaste");
@@ -251,6 +294,8 @@ export function pageHome(page) {
     };
   const du = $("#addDefUse");
   if (du) du.onclick = () => saveHomeDefinition($("#addDefPasteText").value);
+  const dt2 = $("#addDefPasteText");
+  if (dt2) dt2.oninput = () => showHomePreview(dt2.value);
   const dc = $("#addDefCancel");
   if (dc)
     dc.onclick = () => {

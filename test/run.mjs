@@ -12,6 +12,7 @@ for (const t of [
   "settings-interface",
   "definitions",
   "keytest-report",
+  "ideas",
 ]) {
   await build({
     entryPoints: [`test/${t}.mjs`],

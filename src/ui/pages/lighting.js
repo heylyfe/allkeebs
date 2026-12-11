@@ -20,6 +20,15 @@ import {
 import { rankByMeaning } from "../../search.js";
 import { KeyboardView } from "../../render.js";
 import { $, $$, esc, icons, toast } from "../dom.js";
+import { listBoardProfiles, removeBoardProfile, saveBoardProfile } from "../board-profiles.js";
+import {
+  loadPerKeyColors,
+  perKeyPreviewLines,
+  savePerKeyColors,
+  supportsPerKey,
+  withPerKeyColor,
+} from "../per-key-lighting.js";
+import { heroLayout, layoutFor as layoutForBoard } from "../layout-choice.js";
 import { layoutFor } from "../layout-choice.js";
 import { markDirty, views } from "../loop.js";
 import { dropPending, setPending } from "../pending.js";
@@ -65,13 +74,19 @@ function queueLighting() {
   const kb = state.cur,
     p = currentProfile();
   state.off = false;
+  const fw = hardwareEffectFor(kb, p);
+  const preview = [
+    `Lighting: ${p.name} (${FX[p.fx].name}${fw ? ", " + fw.name + " on the keyboard" : ""})`,
+    `Colour hue ${p.h}°, saturation ${p.s}%, brightness ${p.br}%, speed ${p.speed}`,
+  ];
   setPending(
     "light",
     `Lighting: ${p.name}`,
     async () => {
-      await kb.lighting.apply({ ...p }, hardwareEffectFor(kb, p));
+      await kb.lighting.apply({ ...p }, fw);
     },
     restoreLighting,
+    { preview },
   );
 }
 
@@ -122,7 +137,9 @@ export function tabLighting(el, kb) {
       </div>
       <div class="panel tune" id="tune"></div>
     </div>
-    ${hasBoardMenus ? `<div class="panel" id="board" style="margin-top:16px"></div>` : ""}`;
+    ${hasBoardMenus ? `<div class="panel" id="board" style="margin-top:16px"></div>` : ""}
+    <div class="panel" id="boardProfiles" style="margin-top:16px"></div>
+    ${supportsPerKey(kb) ? `<div class="panel" id="perKey" style="margin-top:16px"></div>` : ""}`;
   $$("[data-lg]", el).forEach(
     (b) =>
       (b.onclick = () => {
@@ -138,6 +155,8 @@ export function tabLighting(el, kb) {
   fillProfiles(false);
   renderTune();
   if ($("#board")) renderBoard();
+  renderBoardProfiles(kb);
+  if ($("#perKey")) renderPerKey(kb);
 }
 
 function profileCard(p) {
@@ -533,4 +552,236 @@ async function renderBoard() {
     else if (c.type === "button")
       inp.onclick = () => queue(viaNumberToBytes(c.value, it.bytes), it.label);
   });
+}
+
+// ---- Named setups for this board (lighting + pending keymap edits) ----
+
+function boardKeyOf(kb) {
+  return kb?.key || (kb ? `${kb.vid}:${kb.pid}` : "");
+}
+
+function pendingKeymapEdits() {
+  const km = state.keymapEdit;
+  if (!km?.edits?.size) return [];
+  return [...km.edits].map(([k, code]) => {
+    const [layer, index] = k.split(":").map(Number);
+    return { layer, index, code };
+  });
+}
+
+function renderBoardProfiles(kb) {
+  const el = $("#boardProfiles");
+  if (!el) return;
+  const key = boardKeyOf(kb);
+  const saved = listBoardProfiles(key);
+  const rows = saved
+    .map(
+      (pr) => `
+      <div class="row">
+        <span><b>${esc(pr.name)}</b> <span class="sub">${pr.keymapEdits?.length || 0} key edits · ${esc(pr.lighting?.name || pr.lighting?.id || "lighting")}</span></span>
+        <span>
+          <button class="btn sm" data-bp-apply="${esc(pr.name)}">Apply</button>
+          <button class="btn ghost sm" data-bp-remove="${esc(pr.name)}">Remove</button>
+        </span>
+      </div>`,
+    )
+    .join("");
+  el.innerHTML = `
+    <h2>Setups for this keyboard</h2>
+    <p class="sub">A named setup saves the current lighting profile and any waiting keymap edits, for this board only. Applying one puts the changes in the bar below, so you can review them first</p>
+    ${saved.length ? `<div class="rows">${rows}</div>` : `<p class="sub">No saved setups yet</p>`}
+    <div class="btns" style="margin-top:12px">
+      <input class="inp" id="bpName" placeholder="Name this setup" maxlength="80" style="max-width:260px">
+      <button class="btn sm" id="bpSave">Save current setup</button>
+    </div>`;
+  $("#bpSave").onclick = () => {
+    const name = $("#bpName").value.trim();
+    if (!name) {
+      toast("Give this setup a name first", "bad");
+      return;
+    }
+    try {
+      const p = currentProfile();
+      saveBoardProfile(key, name, {
+        lighting: { id: p.id, name: p.name, h: p.h, s: p.s, br: p.br, speed: p.speed, fw: p.fw },
+        keymapEdits: pendingKeymapEdits(),
+      });
+      toast(`Saved setup ${name} for ${kb.name}`);
+      renderBoardProfiles(kb);
+    } catch (e) {
+      toast(e.message, "bad");
+    }
+  };
+  $$("[data-bp-apply]", el).forEach(
+    (b) =>
+      (b.onclick = () =>
+        applyBoardProfile(
+          kb,
+          saved.find((pr) => pr.name === b.dataset.bpApply),
+        )),
+  );
+  $$("[data-bp-remove]", el).forEach(
+    (b) =>
+      (b.onclick = () => {
+        if (removeBoardProfile(key, b.dataset.bpRemove)) {
+          toast(`Removed setup ${b.dataset.bpRemove}`);
+          renderBoardProfiles(kb);
+        }
+      }),
+  );
+}
+
+function applyBoardProfile(kb, pr) {
+  if (!pr) return;
+  const L = pr.lighting || {};
+  lightingSnapshot();
+  const target = profilesById.get(L.id);
+  if (target) {
+    state.profileId = target.id;
+    for (const f of ["h", "s", "br", "speed"]) if (typeof L[f] === "number") target[f] = L[f];
+    if (L.fw === null || typeof L.fw === "string") target.fw = L.fw;
+    saveProfiles();
+    store.set("profile", target.id);
+  } else if (typeof L.h === "number") {
+    const p = currentProfile();
+    for (const f of ["h", "s", "br", "speed"]) if (typeof L[f] === "number") p[f] = L[f];
+    saveProfiles();
+  }
+  if (kb.lighting) queueLighting();
+  // Keymap part: load the keymap first if needed, then queue the edits.
+  const edits = pr.keymapEdits || [];
+  if (edits.length && kb.keymap) {
+    const applyEdits = () => {
+      const km = state.keymapEdit;
+      if (!km?.layers) return;
+      for (const e of edits) km.edits.set(`${e.layer}:${e.index}`, e.code);
+      // Reuse the keymap tab queue through a small inline path.
+      const { setPending: setP } = { setPending };
+      void setP;
+      queueKeymapFromProfile(kb, km);
+    };
+    if (state.keymapEdit?.adapter === kb && state.keymapEdit.layers) applyEdits();
+    else {
+      state.keymapEdit = {
+        adapter: kb,
+        layers: null,
+        layer: 0,
+        clipboard: null,
+        undoStack: [],
+        sel: null,
+        group: "letters",
+        q: "",
+        edits: new Map(),
+        error: null,
+      };
+      kb.keymap
+        .read()
+        .then((layers) => {
+          if (state.keymapEdit?.adapter === kb) {
+            state.keymapEdit.layers = layers;
+            applyEdits();
+          }
+        })
+        .catch((e) => toast("Could not read the keymap for this setup. " + e.message, "bad"));
+    }
+  }
+  renderTune();
+  renderBoardProfiles(kb);
+  markDirty();
+  toast(`Setup ${pr.name} is in the changes bar. Review it, then press Apply`);
+}
+
+// Queue the keymap half of a board profile without importing the keymap tab here.
+function queueKeymapFromProfile(kb, km) {
+  if (!km.edits.size) return;
+  const layersTouched = [...new Set([...km.edits.keys()].map((k) => +k.split(":")[0]))];
+  setPending(
+    "km",
+    `${km.edits.size} ${km.edits.size === 1 ? "key" : "keys"}`,
+    async () => {
+      for (const [k, code] of [...km.edits]) {
+        const [l, i] = k.split(":").map(Number);
+        const got = await kb.keymap.set(l, i, code);
+        km.layers[l][i] = got ?? code;
+        km.edits.delete(k);
+      }
+    },
+    () => km.edits.clear(),
+    { count: km.edits.size, layers: layersTouched },
+  );
+}
+
+// ---- Per-key colours (boards whose driver exposes them) ----
+
+function renderPerKey(kb) {
+  const el = $("#perKey");
+  if (!el) return;
+  const key = boardKeyOf(kb);
+  let colors = loadPerKeyColors(key);
+  const layout = heroLayout();
+  const paint = () => {
+    const keys = layout.keys;
+    savePerKeyColors(key, colors);
+    queuePerKey(kb, colors, keys);
+  };
+  const list = () =>
+    Object.entries(colors)
+      .slice(0, 24)
+      .map(([i, hex]) => {
+        const k = layout.keys[+i];
+        return `<span class="kbd" style="border-color:${esc(hex)}">${esc(k?.label || k?.code || "key " + (+i + 1))}</span>`;
+      })
+      .join(" ");
+  el.innerHTML = `
+    <h2>Per-key colours</h2>
+    <p class="sub">Pick a key on the keyboard above, then paint it. Painted keys keep their colour over the profile. Clear removes one key. Nothing is written until you press Apply</p>
+    <div class="btns" style="margin-top:8px">
+      <input type="color" id="pkColor" value="#ff5500" aria-label="Per-key colour">
+      <button class="btn sm" id="pkPaint">Paint selected key</button>
+      <button class="btn ghost sm" id="pkClearKey">Clear selected key</button>
+      <button class="btn ghost sm" id="pkClearAll">Clear all per-key colours</button>
+    </div>
+    <p class="sub" style="margin-top:8px" id="pkList">${Object.keys(colors).length ? list() : "No per-key colours yet"}</p>`;
+  $("#pkPaint").onclick = () => {
+    const sel = state.keymapEdit?.sel;
+    const idx = Number.isInteger(sel) ? sel : null;
+    if (idx == null || !layout.keys[idx]) {
+      toast("Click a key on the keyboard above first, then paint it", "bad");
+      return;
+    }
+    colors = withPerKeyColor(colors, idx, $("#pkColor").value);
+    paint();
+    $("#pkList").innerHTML = list() || "No per-key colours yet";
+    toast(`Painted ${layout.keys[idx]?.label || "selected key"} ${$("#pkColor").value}`);
+  };
+  $("#pkClearKey").onclick = () => {
+    const sel = state.keymapEdit?.sel;
+    if (!Number.isInteger(sel)) {
+      toast("Click a key on the keyboard above first", "bad");
+      return;
+    }
+    colors = withPerKeyColor(colors, sel, null);
+    paint();
+    $("#pkList").innerHTML = Object.keys(colors).length ? list() : "No per-key colours yet";
+  };
+  $("#pkClearAll").onclick = () => {
+    colors = {};
+    paint();
+    $("#pkList").textContent = "No per-key colours yet";
+  };
+}
+
+function queuePerKey(kb, colors, keys) {
+  const preview = perKeyPreviewLines(colors, keys);
+  const before = loadPerKeyColors(boardKeyOf(kb));
+  setPending(
+    "perkey",
+    `Per-key colours (${Object.keys(colors).length})`,
+    async () => {
+      await kb.lighting.perKey.apply(colors, keys);
+      savePerKeyColors(boardKeyOf(kb), colors);
+    },
+    () => savePerKeyColors(boardKeyOf(kb), before),
+    { preview, count: Math.max(1, Object.keys(colors).length) },
+  );
 }
