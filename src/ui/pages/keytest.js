@@ -11,6 +11,13 @@ import { markDirty, noteRealKey, views } from "../loop.js";
 import { hero } from "./device.js";
 import { recordKey, recording } from "./macros.js";
 import { state } from "../state.js";
+import {
+  keyTestBoardName,
+  keyTestReportText,
+  keyTestRunSummary,
+  recordKeyTestPress,
+  recordMatrixPresses,
+} from "../keytest-report.js";
 
 export function resetKeyTest() {
   state.keyTest = {
@@ -32,40 +39,20 @@ const testLayout = () => (state.route === "device" ? hero?.layout : keyTestView?
 
 // Plain-text report of the run, for pasting into a support or warranty ticket.
 function keyTestReport(layout) {
-  const test = state.keyTest;
-  const lines = [
-    "allkeebs key test report",
-    `Keyboard: ${state.route === "device" && state.cur ? state.cur.name : "Not connected"}`,
-    `Layout: ${layout?.name || "unknown"}`,
-    `Keys tested: ${test.tested.size} of ${layout?.keys.length ?? 0}`,
-    `Presses: ${test.count}`,
-    `Chatter: ${test.chatter}`,
-    "",
-    "Key            Presses  Chatter",
-  ];
-  for (const k of layout?.keys ?? []) {
-    const s = test.perKey[k.i];
-    if (!s) continue;
-    lines.push(
-      `${String(k.label || k.code || k.i).padEnd(14)} ${String(s.presses).padEnd(8)} ${s.chatter}`,
-    );
-  }
-  if (test.outside.size) lines.push("", `Not on this layout: ${[...test.outside].join(", ")}`);
-  return lines.join("\n");
+  return keyTestReportText({ board: keyTestBoardName(state.cur), layout, test: state.keyTest });
 }
 
 // Each "Start over" keeps a short summary of the run, so chatter can be compared over time.
 function saveKeyTestRun(layout) {
-  const test = state.keyTest;
-  if (!test.count) return;
-  const runs = store.get("keytest.runs", []);
-  runs.unshift({
+  const summary = keyTestRunSummary({
+    board: keyTestBoardName(state.cur),
+    layout,
+    test: state.keyTest,
     at: Date.now(),
-    board: state.route === "device" && state.cur ? state.cur.name : "Not connected",
-    layout: layout?.name || "unknown",
-    presses: test.count,
-    chatter: test.chatter,
   });
+  if (!summary) return;
+  const runs = store.get("keytest.runs", []);
+  runs.unshift(summary);
   store.set("keytest.runs", runs.slice(0, 20));
 }
 
@@ -268,13 +255,7 @@ function startMatrix() {
     try {
       const on = await kb.matrix.read();
       if (generation !== matrixGeneration) return;
-      for (const i of on)
-        if (!state.keyTest.mdown.has(i)) {
-          state.keyTest.tested.add(i);
-          state.keyTest.count++;
-          state.keyTest.last = hero.layout.keys[i]?.label || "Matrix key";
-        }
-      state.keyTest.mdown = on;
+      recordMatrixPresses(state.keyTest, on, (i) => hero.layout.keys[i]?.label || "Matrix key");
       markDirty();
       renderKeyTestStats();
     } catch (e) {
@@ -325,10 +306,7 @@ function handleKey(e, down) {
       }
       if (key) {
         test.down.add(key.i);
-        test.tested.add(key.i);
-        const stat = test.perKey[key.i] || (test.perKey[key.i] = { presses: 0, chatter: 0 });
-        stat.presses++;
-        if (warn) stat.chatter++;
+        recordKeyTestPress(test, key.i, warn);
       } else test.outside.add(e.code);
     } else {
       test.lastUp[e.code] = now;
