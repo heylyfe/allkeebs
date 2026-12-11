@@ -1,6 +1,7 @@
 // About and credits.
 
 import { AUTHOR, SOURCE_URL, VERSION, esc, icons, onDesktop } from "../dom.js";
+import { apiLatestUrl, checkForUpdate } from "../update-notice.js";
 
 const CREDITS = [
   [
@@ -202,5 +203,42 @@ export function pageAbout(page) {
         </div>
       </div>
     </div>
-    <p class="sub" style="margin-top:24px">Version ${VERSION}${reportLink}</p>`;
+    <p class="sub" style="margin-top:24px">Version ${VERSION}${reportLink}</p>
+    <div class="panel" style="margin-top:16px">
+      <h2>Updates</h2>
+      <p class="sub" id="updateStatus">allkeebs can check GitHub for a newer release. It only opens a link; it never downloads or installs anything itself. Desktop installers are on the release page</p>
+      <div class="btns"><button class="btn sm" id="checkUpdate">Check for updates</button><span id="updateLink"></span></div>
+    </div>`;
+  const checkBtn = document.getElementById("checkUpdate");
+  if (checkBtn)
+    checkBtn.onclick = async () => {
+      const status = document.getElementById("updateStatus");
+      const linkBox = document.getElementById("updateLink");
+      checkBtn.disabled = true;
+      status.textContent = "Checking GitHub for the latest release…";
+      linkBox.innerHTML = "";
+      try {
+        const found = await checkForUpdate(
+          VERSION,
+          async () => {
+            const api = apiLatestUrl(SOURCE_URL);
+            if (!api) throw new Error("no source repository is set");
+            const res = await fetch(api, { headers: { Accept: "application/vnd.github+json" } });
+            if (!res.ok) throw new Error("status " + res.status);
+            return res.json();
+          },
+          SOURCE_URL,
+        );
+        if (found) {
+          status.textContent = `Version ${found.latest} is available. Release notes are on the release page. The desktop installers are there too, if you use them`;
+          linkBox.innerHTML = `<a class="btn sm" href="${esc(found.url)}" target="_blank" rel="noopener noreferrer">Open the release</a>`;
+        } else {
+          status.textContent = `You are on the latest version (${VERSION}).`;
+        }
+      } catch (e) {
+        status.textContent = "Could not check for updates: " + e.message;
+      } finally {
+        checkBtn.disabled = false;
+      }
+    };
 }

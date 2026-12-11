@@ -8,7 +8,10 @@ import {
   saveDefinition,
 } from "../../definitions.js";
 import { connectSettingsInterface, loadKeymapLabels } from "../connect.js";
-import { $, esc, icons, onDesktop, toast } from "../dom.js";
+import { definitionFeatures } from "../definition-preview.js";
+import { wirelessInfo } from "../wireless.js";
+import { compatReportText, compatIssueUrl } from "../compat-report.js";
+import { $, esc, icons, onDesktop, SOURCE_URL, toast } from "../dom.js";
 import { render } from "../shell.js";
 
 const DEFINITION_SOURCES = {
@@ -65,6 +68,44 @@ function capabilityRow([title, available, detail]) {
     </div>`;
 }
 
+// Validate the pasted text and show what it unlocks before anything is saved.
+function showDefinitionPreview(text, box) {
+  if (!box) return null;
+  if (!text?.trim()) {
+    box.hidden = true;
+    box.innerHTML = "";
+    return null;
+  }
+  try {
+    const def = parseDefinition(text);
+    const rows = definitionFeatures(def)
+      .map(
+        (r) => `
+        <div class="cap-row">
+          ${r.on ? icons.check : icons.minus}
+          <div><b>${esc(r.title)}</b><small>${esc(r.detail)}</small></div>
+        </div>`,
+      )
+      .join("");
+    box.hidden = false;
+    box.innerHTML = `
+      <div class="panel" style="margin-top:16px">
+        <h2>Preview: ${esc(def.name || "Saved definition")}</h2>
+        <p class="sub">${def.matrix.rows} × ${def.matrix.cols} matrix. Nothing is saved yet. Press Use this definition to save it</p>
+        ${rows}
+      </div>`;
+    return def;
+  } catch (e) {
+    box.hidden = false;
+    box.innerHTML = `
+      <div class="panel" style="margin-top:16px">
+        <h2>Preview</h2>
+        <p class="sub">${esc(e.message)}</p>
+      </div>`;
+    return null;
+  }
+}
+
 function definitionStatus(kb) {
   const def = kb.definition;
   if (def) {
@@ -106,6 +147,61 @@ function boardPicker(kb) {
     <p class="sub" style="margin:8px 0 0">${why}</p>`;
 }
 
+// The Rainy 75 shares USB id 320F:5055 with other boards, so its typing interface alone
+// does not unlock VIA. Guide through wired mode, the settings interface, its JSON, and
+// detection checks. Shown only for that board.
+function isRainy75(kb) {
+  return (
+    kb.vid === 0x320f &&
+    kb.pid === 0x5055 &&
+    /rainy/i.test(`${kb.name || ""} ${kb.device?.productName || ""}`)
+  );
+}
+
+function rainy75SetupPanel(kb) {
+  const wired = wirelessInfo(kb).kind === "wired";
+  const steps = [
+    [
+      "Plug in with a cable and set wired mode",
+      wired
+        ? "This board is connected over a cable. VIA can now be reached."
+        : "Use the USB cable, not Bluetooth or the 2.4 GHz dongle. VIA needs a wired connection.",
+    ],
+    [
+      "Connect the settings interface",
+      kb.settingsInterface
+        ? "This entry is the typing interface only. Press Connect its settings interface above, then pick the one entry it offers."
+        : kb.definition
+          ? "The settings interface is connected. Its keymap and lighting tabs are on."
+          : "Connect the board again and pick its settings (VIA) entry in the list the browser shows.",
+    ],
+    [
+      "Load the Rainy75 VIA JSON",
+      kb.definition
+        ? `Loaded: ${esc(kb.definition.name)}. Its exact layout and lighting menus are on. Reload it below if the keys look wrong.`
+        : "Use Load .json below and pick the VIA file from Wobkey. It is saved for this board and loads by itself next time.",
+    ],
+    [
+      "If it still is not detected",
+      "Close VIA and the Wobkey app first, try another cable or port, then connect again. Wired mode must be on, with the dongle out.",
+    ],
+  ];
+  return `
+  <div class="panel">
+    <h2>${icons.info}Rainy75 setup guide</h2>
+    <p class="sub">For the Wobkey Rainy 75 (USB id 320F:5055), which shares its id with other boards</p>
+    ${steps
+      .map(
+        ([t, d], i) => `
+      <div class="cap-row">
+        ${icons.check}
+        <div><b>Step ${i + 1}: ${esc(t)}</b><small>${esc(d)}</small></div>
+      </div>`,
+      )
+      .join("")}
+  </div>`;
+}
+
 function definitionPanel(kb) {
   const secondary =
     kb.definitionSource === "file"
@@ -142,8 +238,35 @@ function definitionPanel(kb) {
           <button class="btn ghost sm" id="defPasteCancel">Cancel</button>
         </div>
       </div>
+      <div id="defPreview" hidden></div>
       <p class="sub" style="margin-top:10px">The file stays ${onDesktop() ? "on this computer" : "in this browser"}.</p>
     </div>`;
+}
+
+function wirelessPanel(kb) {
+  const info = wirelessInfo(kb);
+  const icon =
+    info.kind === "wired" ? icons.check : info.kind === "wireless" ? icons.info : icons.minus;
+  return `
+  <div class="panel">
+    <h2>Connection</h2>
+    <div class="cap-row">${icon}<div><b>${esc(info.title)}</b><small>${esc(info.detail)}</small></div></div>
+  </div>`;
+}
+
+function compatPanel(kb) {
+  const report = compatReportText(kb);
+  const issueUrl = compatIssueUrl(SOURCE_URL, kb);
+  return `
+  <div class="panel">
+    <h2>Compatibility report</h2>
+    <p class="sub">Help improve the supported-keyboard database. This sends only the model, USB id, driver and which features this app found. No serial number or personal data.</p>
+    <div class="btns">
+      <button class="btn sm" id="compatCopy">Copy report</button>
+      ${issueUrl ? `<a class="btn ghost sm" href="${esc(issueUrl)}" target="_blank" rel="noopener noreferrer">Open a GitHub issue</a>` : ""}
+    </div>
+    <details style="margin-top:8px"><summary class="sub">Preview the report</summary><pre class="mono" style="white-space:pre-wrap">${esc(report)}</pre></details>
+  </div>`;
 }
 
 // Shown when the picked entry is only the keyboard's typing interface: its settings live
@@ -180,6 +303,7 @@ export function tabOverview(el, kb) {
     <div class="grid2">
       <div class="col">
         ${kb.settingsInterface ? settingsInterfacePanel(kb) : ""}
+        ${isRainy75(kb) ? rainy75SetupPanel(kb) : ""}
         <div class="panel">
           <h2>Current setup</h2>
           <p class="sub">Read from the keyboard when it connected</p>
@@ -191,6 +315,8 @@ export function tabOverview(el, kb) {
           ${capabilities(kb).map(capabilityRow).join("")}
           ${notes}
         </div>
+        ${wirelessPanel(kb)}
+        ${compatPanel(kb)}
       </div>
       <div class="col">
         <div class="panel">
@@ -210,6 +336,16 @@ export function tabOverview(el, kb) {
         s.disabled = false;
       }
     };
+  const compatCopy = $("#compatCopy");
+  if (compatCopy)
+    compatCopy.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(compatReportText(kb));
+        toast("Compatibility report copied");
+      } catch {
+        toast("Could not copy. Your browser blocked the clipboard", "bad");
+      }
+    };
   const pick = $("#dbPick");
   if (pick)
     pick.onchange = async () => {
@@ -223,7 +359,7 @@ export function tabOverview(el, kb) {
     f.onchange = () => {
       const file = f.files[0];
       if (!file) return;
-      file.text().then((t) => loadDefinition(kb, t));
+      file.text().then((t) => loadDefinition(kb, t, $("#defPreview")));
     };
   const paste = $("#defPaste");
   if (paste)
@@ -234,8 +370,10 @@ export function tabOverview(el, kb) {
   const pasteUse = $("#defPasteUse");
   if (pasteUse)
     pasteUse.onclick = () => {
-      loadDefinition(kb, $("#defPasteText").value);
+      loadDefinition(kb, $("#defPasteText").value, $("#defPreview"));
     };
+  const pasteText = $("#defPasteText");
+  if (pasteText) pasteText.oninput = () => showDefinitionPreview(pasteText.value, $("#defPreview"));
   const pasteCancel = $("#defPasteCancel");
   if (pasteCancel)
     pasteCancel.onclick = () => {
@@ -252,9 +390,10 @@ export function tabOverview(el, kb) {
     };
 }
 
-async function loadDefinition(kb, text) {
+async function loadDefinition(kb, text, previewBox) {
   try {
-    const def = parseDefinition(text);
+    const def = previewBox ? showDefinitionPreview(text, previewBox) : parseDefinition(text);
+    if (!def) return;
     const theirs = definitionUsbId(def);
     if (theirs && (theirs.vid !== kb.vid || theirs.pid !== kb.pid)) {
       toast(

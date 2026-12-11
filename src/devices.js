@@ -10,6 +10,7 @@ import {
 import * as via from "@openmouse/keyboard-protocol/via";
 import { keychronLayoutFor } from "@openmouse/keyboard-protocol/keychron";
 import { ARBITER_LIGHT_EFFECTS } from "@openmouse/keyboard-protocol/arbiter";
+import { RAZER_CUSTOM_MATRIX_SUPPORT } from "@openmouse/keyboard-protocol/razer";
 import { exactLayout, sizeClass, assignCodes } from "./layouts.js";
 import { keyboardDb, servedDefinition } from "./kbdb.js";
 import { SONIX_FILTERS, sonixClient, sonixFamilyOf } from "./drivers/sonix.js";
@@ -747,6 +748,46 @@ async function keychronAdapter(device, client, status) {
   return kb;
 }
 
+const hexToRgbTriplet = (hex) => [
+  parseInt(hex.slice(1, 3), 16),
+  parseInt(hex.slice(3, 5), 16),
+  parseInt(hex.slice(5, 7), 16),
+];
+
+// Per-key colours for Razer boards in the custom-matrix table. Rows come from the
+// layout keys (mrow/mcol); keys without a matrix position fall back to their row
+// index in the drawing. Colours are sent in chunks of at most 22 per row segment.
+function razerPerKey(client, device) {
+  if (!RAZER_CUSTOM_MATRIX_SUPPORT.has(device.productId)) return null;
+  if (typeof client.setCustomMatrixRow !== "function") return null;
+  return {
+    rows: "matrix",
+    async apply(colors, keys) {
+      const byRow = new Map();
+      for (const key of keys || []) {
+        const hex = colors?.[String(key.i)];
+        if (!hex) continue;
+        const row = Number.isInteger(key.mrow) ? key.mrow : Math.round(key.y || 0);
+        const col = Number.isInteger(key.mcol) ? key.mcol : key.i;
+        if (!byRow.has(row)) byRow.set(row, []);
+        byRow.get(row).push({ col, rgb: hexToRgbTriplet(hex) });
+      }
+      for (const [row, items] of [...byRow.entries()].sort((a, b) => a[0] - b[0])) {
+        items.sort((a, b) => a.col - b.col);
+        for (let s = 0; s < items.length; s += 22) {
+          const chunk = items.slice(s, s + 22);
+          await client.setCustomMatrixRow(
+            row,
+            chunk[0].col,
+            chunk.map((c) => c.rgb),
+          );
+        }
+      }
+      if (typeof client.activateCustomMatrix === "function") await client.activateCustomMatrix();
+    },
+  };
+}
+
 // Brand drivers with lighting
 function razerAdapter(device, client, status) {
   const kb = base(device, client, status);
@@ -767,6 +808,7 @@ function razerAdapter(device, client, status) {
     };
   kb.lighting = {
     kind: "razer",
+    perKey: razerPerKey(client, device),
     effects: kinds.map((k) => ({ name: names[k], value: k })),
     has: { color: true, brightness: true, speed: true, effect: true },
     async apply(p, fw) {
@@ -1212,6 +1254,12 @@ export function demoAdapter(layoutFor) {
     definition: null,
     lighting: {
       kind: "demo",
+      perKey: {
+        rows: "demo",
+        async apply(colors) {
+          store.set("demo.perkey", colors || {});
+        },
+      },
       effects: fx,
       has: { color: true, brightness: true, speed: true, effect: true },
       async apply() {},

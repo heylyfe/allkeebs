@@ -11,6 +11,13 @@ import { markDirty, noteRealKey, views } from "../loop.js";
 import { hero } from "./device.js";
 import { recordKey, recording } from "./macros.js";
 import { state } from "../state.js";
+import {
+  keyTestBoardName,
+  keyTestReportText,
+  keyTestRunSummary,
+  recordKeyTestPress,
+  recordMatrixPresses,
+} from "../keytest-report.js";
 
 export function resetKeyTest() {
   state.keyTest = {
@@ -22,8 +29,52 @@ export function resetKeyTest() {
     chatter: 0,
     lastUp: {},
     outside: new Set(),
+    perKey: {},
     last: null,
   };
+}
+
+// The layout the test is running on: the board's own when Key test is a board tab, else the page's.
+const testLayout = () => (state.route === "device" ? hero?.layout : keyTestView?.layout);
+
+// Plain-text report of the run, for pasting into a support or warranty ticket.
+export function keyTestReportFor(layout) {
+  return keyTestReportText({ board: keyTestBoardName(state.cur), layout, test: state.keyTest });
+}
+
+// Each "Start over" keeps a short summary of the run, so chatter can be compared over time.
+export function saveKeyTestRun(layout) {
+  const summary = keyTestRunSummary({
+    board: keyTestBoardName(state.cur),
+    layout,
+    test: state.keyTest,
+    at: Date.now(),
+  });
+  if (!summary) return;
+  const runs = store.get("keytest.runs", []);
+  runs.unshift(summary);
+  store.set("keytest.runs", runs.slice(0, 20));
+}
+
+// The Previous runs rows. Each row names the keyboard the run was on.
+export function keyTestHistoryHtml() {
+  const runs = store.get("keytest.runs", []).slice(0, 5);
+  return runs.length
+    ? `<p class="sub" style="margin:16px 0 0"><b>Previous runs</b></p>
+       <div class="rows">${runs
+         .map(
+           (r) => `<div class="row">
+             <span>${esc(new Date(r.at).toLocaleDateString())} · ${esc(r.board)} · ${esc(r.layout)}</span>
+             <span>${esc(r.chatter)} chatter of ${esc(r.presses)} presses</span>
+           </div>`,
+         )
+         .join("")}</div>`
+    : "";
+}
+
+function renderKeyTestHistory() {
+  const box = $("#ktHistory");
+  if (box) box.innerHTML = keyTestHistoryHtml();
 }
 
 resetKeyTest();
@@ -47,11 +98,15 @@ function keyTestMarkup(withMatrix) {
             <h2>Key test</h2>
             <p class="sub">Press every key. Keys turn solid while held and stay tinted once tested</p>
           </div>
-          <button class="btn ghost sm" id="ktReset">${icons.reset}Start over</button>
+          <div class="btns">
+            <button class="btn ghost sm" id="ktCopy">${icons.file}Copy report</button>
+            <button class="btn ghost sm" id="ktReset">${icons.reset}Start over</button>
+          </div>
         </div>
         <div class="figs" id="ktFigs"></div>
         ${withMatrix ? matrixSwitch : ""}
         <div id="ktOutside"></div>
+        <div id="ktHistory"></div>
       </div>
       <div class="panel">
         <h2>Events</h2>
@@ -106,13 +161,25 @@ function renderKeyTestStats() {
 
 function bindKeyTestControls() {
   $("#ktReset").onclick = () => {
+    saveKeyTestRun(testLayout());
     resetKeyTest();
     renderKeyTestStats();
+    renderKeyTestHistory();
     markDirty();
+  };
+  $("#ktCopy").onclick = async () => {
+    const report = keyTestReportFor(testLayout());
+    try {
+      await navigator.clipboard.writeText(report);
+      toast("Key test report copied");
+    } catch {
+      toast("Couldn’t copy the report. Your browser blocked the clipboard", "bad");
+    }
   };
   const m = $("#ktMatrix");
   if (m) m.onchange = () => (m.checked ? startMatrix() : stopMatrix());
   renderKeyTestStats();
+  renderKeyTestHistory();
 }
 
 export function tabKeyTest(el, kb) {
@@ -192,13 +259,7 @@ function startMatrix() {
     try {
       const on = await kb.matrix.read();
       if (generation !== matrixGeneration) return;
-      for (const i of on)
-        if (!state.keyTest.mdown.has(i)) {
-          state.keyTest.tested.add(i);
-          state.keyTest.count++;
-          state.keyTest.last = hero.layout.keys[i]?.label || "Matrix key";
-        }
-      state.keyTest.mdown = on;
+      applyMatrixRead(on, hero.layout);
       markDirty();
       renderKeyTestStats();
     } catch (e) {
@@ -211,6 +272,11 @@ function startMatrix() {
     matrixTimer = setTimeout(tick, 40);
   };
   tick();
+}
+
+// Apply one switch-matrix read to the test, counting each newly pressed key.
+export function applyMatrixRead(on, layout) {
+  recordMatrixPresses(state.keyTest, on, (i) => layout.keys[i]?.label || "Matrix key");
 }
 
 export function stopMatrix() {
@@ -249,7 +315,7 @@ function handleKey(e, down) {
       }
       if (key) {
         test.down.add(key.i);
-        test.tested.add(key.i);
+        recordKeyTestPress(test, key.i, warn);
       } else test.outside.add(e.code);
     } else {
       test.lastUp[e.code] = now;

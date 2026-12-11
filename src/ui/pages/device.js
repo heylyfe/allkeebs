@@ -14,6 +14,7 @@ import { tabLighting } from "./lighting.js";
 import { stopRecording, tabMacros } from "./macros.js";
 import { tabOverview } from "./overview.js";
 import { currentProfile, state } from "../state.js";
+import { wirelessLabel } from "../wireless.js";
 
 function tabsFor(kb) {
   const t = [["overview", "Overview"]];
@@ -29,6 +30,8 @@ export function pageDevice(page) {
   const tabs = tabsFor(kb);
   if (!tabs.some(([id]) => id === state.tab)) state.tab = "overview";
   const connection = kb.demo ? "Simulated, nothing is sent anywhere" : esc(kb.connection);
+  const wl = wirelessLabel(kb);
+  const connectionHtml = wl && !kb.demo ? `${connection} · ${esc(wl)}` : connection;
   const tabButtons = tabs
     .map(([id, label]) => {
       const on = state.tab === id ? "on" : "";
@@ -44,7 +47,7 @@ export function pageDevice(page) {
       <div>
         <h1>${esc(kb.name)}</h1>
         <div class="meta-line">
-          <span class="${kb.demo ? "" : "ok"}">${icons.plug}${connection}</span>
+          <span class="${kb.demo ? "" : "ok"}">${icons.plug}${connectionHtml}</span>
           <span>${esc(kb.brand)} driver</span>
           ${kb.proto ? `<span>VIA protocol ${kb.proto}</span>` : ""}
         </div>

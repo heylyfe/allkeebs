@@ -11,6 +11,8 @@ for (const t of [
   "regressions",
   "settings-interface",
   "definitions",
+  "keytest-report",
+  "ideas",
 ]) {
   await build({
     entryPoints: [`test/${t}.mjs`],
