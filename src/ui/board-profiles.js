@@ -16,6 +16,19 @@ export function writeBoardProfiles(kb, list) {
   store.set(boardProfileKey(kb), list);
 }
 
+/** The keymap edit state for this board, or null when it belongs to another keyboard. */
+export function keymapForBoard(keymapEdit, kb) {
+  return keymapEdit?.adapter === kb ? keymapEdit : null;
+}
+
+/** Why a saved profile cannot be applied to this board, or "" when it can. */
+export function profileBlockReason(kb, profile) {
+  if (!kb?.lighting) return "This keyboard can't take this profile";
+  if (profile?.keymap && !kb.keymap)
+    return "This profile holds keys, but this keyboard has no keymap control";
+  return "";
+}
+
 /**
  * The keymap as it would be written now: the keyboard's layers with the pending edits
  * merged in. Returns null until the keymap has been read.

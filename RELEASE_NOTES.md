@@ -2,6 +2,10 @@
 
 ## 1.5.0
 
+- Before/after preview names every lighting value, per-key zone and saved-profile key change.
+- Media and numpad starter layers fill real keycodes; Undo last write restores applied keys.
+- Saved profiles apply their keymap even if the Keymap tab was not opened, per board.
+- Compatibility reports include the driver name as well as the model, USB id and result.
 - Per-key lighting writes to Logitech boards that report per-key zones, and to the demo board.
 - Keyboard profiles save the keymap as well as the lighting, when the Keymap tab has read it.
 - Compatibility reports become a redacted GitHub issue, ready to send or copy.

@@ -21,6 +21,7 @@ import {
   MAX_DEFINITION_BYTES,
   definitionFileName,
   definitionIssueUrl,
+  definitionPreviewLayout,
   describeDefinition,
   listDefinitions,
   parseDefinition,
@@ -79,6 +80,11 @@ assert.equal(info.rows, 2);
 assert.equal(info.cols, 3);
 assert.ok(info.features.includes("Exact layout and key test"));
 assert.ok(info.features.includes("Keymap editing"));
+
+// The preview draws the same exact layout the saved definition will provide.
+const preview = definitionPreviewLayout(def);
+assert.equal(preview.name, "Definition fixture");
+assert.equal(preview.keys.length, 6);
 
 // Built-in menu names are expanded, so lighting controls are reported.
 const def2 = parseDefinition(

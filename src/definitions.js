@@ -4,8 +4,10 @@
 // saved boards can be shown and removed. Nothing here runs any part of the JSON; it is
 // only parsed, validated and stored.
 
+import * as via from "@openmouse/keyboard-protocol/via";
 import { parseViaMenus, viaVendorProductId } from "@openmouse/keyboard-protocol/via";
 import { expandMenus, parseDefinitionText, store } from "./devices.js";
+import { assignCodes, exactLayout } from "./layouts.js";
 
 /** Inputs bigger than this are refused before parsing (a VIA definition is a few KB). */
 export const MAX_DEFINITION_BYTES = 2 * 1024 * 1024;
@@ -180,6 +182,18 @@ function storedFileExists(vpid) {
   } catch {
     return store.get("def.file." + vpid, null) != null;
   }
+}
+
+/**
+ * The exact layout a parsed definition will provide, built the same way the connected
+ * keyboard builds it. The import preview draws this before the definition is saved.
+ */
+export function definitionPreviewLayout(def) {
+  const choices = via.viaLayoutChoices(def.labels, 0);
+  const keys = via.viaActiveKeys(def, choices);
+  const layout = exactLayout("def-preview", def.name || "Definition", keys);
+  assignCodes(layout);
+  return layout;
 }
 
 /**

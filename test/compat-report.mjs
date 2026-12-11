@@ -25,11 +25,13 @@ globalThis.localStorage = {
     model: "Rainy75",
     usb: "320f:5055",
     result: "worked",
+    driver: "Logitech",
     notes: "email me at a@b.com serial ABCDEFGHIJKLMN",
   });
   assert.equal(report.model, "Rainy75");
   assert.equal(report.usb, "320f:5055");
   assert.equal(report.result, "worked");
+  assert.equal(report.driver, "Logitech");
   assert.match(report.notes, /\[redacted-email\]/);
   assert.match(report.notes, /\[redacted-id\]/);
 
@@ -47,6 +49,7 @@ globalThis.localStorage = {
   assert.match(md, /Rainy75/);
   assert.match(md, /320f:5055/);
   assert.match(md, /Worked/);
+  assert.match(md, /- Driver: Logitech/);
   const url = compatIssueUrl(report, "https://github.com/heylyfe/allkeebs");
   assert.match(url, /^https:\/\/github\.com\/heylyfe\/allkeebs\/issues\/new\?/);
   assert.match(url, /title=Compatibility\+report/);

@@ -9,11 +9,8 @@ import { WOOTING_PRODUCTS } from "@openmouse/keyboard-protocol/wooting";
 import { hex4, store } from "../../devices.js";
 import { keyboardDb } from "../../kbdb.js";
 import { $, $$, SOURCE_URL, esc, icons, toast } from "../dom.js";
-import {
-  compatIssueUrl,
-  compatReportMarkdown,
-  queueCompatReport,
-} from "../compat-report.js";
+import { compatIssueUrl, compatReportMarkdown, queueCompatReport } from "../compat-report.js";
+import { rainy75GuideHtml } from "../guides.js";
 import { state } from "../state.js";
 
 const MAX_DB_HITS = 40;
@@ -86,6 +83,11 @@ export function pageSupported(page) {
     ["Kochi", [["Hummingbird 68, Windows and Mac mode only", 0x1ca2, 0x0901, true]]],
   ].map(([n, items]) => [n, merge(items)]);
   const open = state.supOpen || (state.supOpen = new Set());
+  const connected = state.cur && !state.cur.demo ? state.cur : null;
+  const connectedDriver =
+    connected?.brand && connected.brand !== "Generic HID"
+      ? connected.brand
+      : connected?.family || "";
   page.innerHTML = `
     <h1>Supported keyboards</h1>
     <p class="lede">
@@ -100,14 +102,7 @@ export function pageSupported(page) {
           <p class="sub">Connect the right interface, load its VIA JSON, and fix detection</p>
         </div>
       </div>
-      <ol class="sub" style="margin:0;padding-left:18px;line-height:1.7">
-        <li>Plug the Rainy75 in with a cable. Wireless mode can hide the settings interface.</li>
-        <li>Open allkeebs in Chrome or Edge and click Connect keyboard, then pick the entry whose USB id is 320f:5055.</li>
-        <li>If only a typing entry appears, click "Show every HID device" and pick the VIA interface (usage page 0xff60).</li>
-        <li>Load its VIA definition: the built-in database has it; if not, paste the maker's .json on the Keyboards page.</li>
-        <li>If it isn't detected, switch the board to wired mode, close VIA or the vendor app, and try again.</li>
-        <li>For a Vial build, the layout is read from the board itself, so no file is needed.</li>
-      </ol>
+      ${rainy75GuideHtml()}
     </div>
     <div class="search">
       ${icons.search}
@@ -153,6 +148,7 @@ export function pageSupported(page) {
           <option value="failed">Did not work</option>
         </select>
       </label>
+      <label class="field"><span>Driver (optional)</span><input class="inp" id="crDriver" placeholder="e.g. Logitech" value="${esc(connectedDriver)}"></label>
       <label class="field"><span>Notes</span><textarea class="inp" id="crNotes" rows="3" placeholder="What worked or didn't"></textarea></label>
       <div class="btns"><button class="btn sm" id="crSend">Create report</button></div>
       <p class="sub" id="crStatus"></p>
@@ -250,6 +246,7 @@ export function pageSupported(page) {
         model: $("#crModel").value,
         usb: $("#crUsb").value,
         result: $("#crResult").value,
+        driver: $("#crDriver").value,
         notes: $("#crNotes").value,
       });
       if (!res.ok) {

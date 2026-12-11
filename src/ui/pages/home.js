@@ -1,11 +1,10 @@
 // Home page: connected keyboards and the "add a keyboard" card.
 
 import { hidSupport, hex4, pickDatabaseBoard } from "../../devices.js";
-import { exactLayout, assignCodes } from "../../layouts.js";
-import * as via from "@openmouse/keyboard-protocol/via";
 import {
   definitionFileName,
   definitionIssueUrl,
+  definitionPreviewLayout,
   definitionUsbId,
   describeDefinition,
   listDefinitions,
@@ -195,7 +194,9 @@ function renderSavedDefinitions() {
       toast(
         `Saved ${a.download} with its USB id`,
         "ok",
-        url ? { label: "Open issue", fn: () => window.open(url, "_blank", "noreferrer") } : undefined,
+        url
+          ? { label: "Open issue", fn: () => window.open(url, "_blank", "noreferrer") }
+          : undefined,
       );
     };
 }
@@ -299,7 +300,7 @@ export function pageHome(page) {
       $("#addDefPasteBox").hidden = false;
       $("#addDefPasteText").focus();
     };
-    const previewEl = $("#defPreview");
+  const previewEl = $("#defPreview");
   const previewCanvas = $("#defPreviewCanvas");
   const ta = $("#addDefPasteText");
   let previewView = null;
@@ -317,14 +318,13 @@ export function pageHome(page) {
         const usb = definitionUsbId(def);
         previewEl.innerHTML =
           `<b>Preview: ${esc(info.name)}</b> · ${info.keys} keys · matrix ${info.rows}×${info.cols}` +
-          (usb ? ` · USB ${hex4(usb.vid)}:${hex4(usb.pid)}` : " · no USB id (pick a keyboard below)") +
+          (usb
+            ? ` · USB ${hex4(usb.vid)}:${hex4(usb.pid)}`
+            : " · no USB id (pick a keyboard below)") +
           `<br><span class="sub">Unlocks: ${esc(info.features.join(", ")) || "none"}</span>`;
         if (previewCanvas) {
           try {
-            const choices = via.viaLayoutChoices(def.labels, 0);
-            const keys = via.viaActiveKeys(def, choices);
-            const layout = exactLayout("def-preview", def.name, keys);
-            assignCodes(layout);
+            const layout = definitionPreviewLayout(def);
             if (!previewView) previewView = new KeyboardView(previewCanvas, { mini: true });
             previewView.setLayout(layout);
             previewCanvas.style.display = "block";

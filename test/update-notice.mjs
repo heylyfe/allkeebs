@@ -25,9 +25,21 @@ import assert from "node:assert/strict";
   assert.equal(formatBytes(0), "");
 
   const assets = [
-    { name: "allkeebs_1.5.0_x64-setup.exe", size: 40 * 1024 * 1024, browser_download_url: "https://dl/win" },
-    { name: "allkeebs_1.5.0_universal.dmg", size: 50 * 1024 * 1024, browser_download_url: "https://dl/mac" },
-    { name: "allkeebs_1.5.0_amd64.AppImage", size: 60 * 1024 * 1024, browser_download_url: "https://dl/linux" },
+    {
+      name: "allkeebs_1.5.0_x64-setup.exe",
+      size: 40 * 1024 * 1024,
+      browser_download_url: "https://dl/win",
+    },
+    {
+      name: "allkeebs_1.5.0_universal.dmg",
+      size: 50 * 1024 * 1024,
+      browser_download_url: "https://dl/mac",
+    },
+    {
+      name: "allkeebs_1.5.0_amd64.AppImage",
+      size: 60 * 1024 * 1024,
+      browser_download_url: "https://dl/linux",
+    },
   ];
   assert.equal(pickAsset(assets, "win32").name, "allkeebs_1.5.0_x64-setup.exe");
   assert.equal(pickAsset(assets, "darwin").name, "allkeebs_1.5.0_universal.dmg");

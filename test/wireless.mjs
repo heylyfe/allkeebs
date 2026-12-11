@@ -31,10 +31,7 @@ globalThis.localStorage = {
   assert.equal(wirelessStatus({ connection: "Bluetooth" }).confidence, "high");
   assert.match(wirelessStatus({ connection: "Bluetooth" }).message, /wired/i);
 
-  assert.deepEqual(wirelessSignals({ name: "Wireless 75" }), {
-    wireless: true,
-    confidence: "low",
-  });
+  assert.deepEqual(wirelessSignals({ name: "Wireless 75" }), { wireless: true, confidence: "low" });
   assert.match(wirelessStatus({ name: "Wireless 75" }).message, /cable/i);
 
   // A wired connection wins over a name that sounds wireless.

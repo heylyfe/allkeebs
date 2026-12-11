@@ -10,7 +10,9 @@ import { store } from "../../devices.js";
 import {
   boardProfileKey,
   keymapChanges,
+  keymapForBoard,
   keymapSnapshot,
+  profileBlockReason,
   profileContents,
   readBoardProfiles,
   writeBoardProfiles,
@@ -31,6 +33,7 @@ import { $, $$, esc, icons, toast } from "../dom.js";
 import { layoutFor } from "../layout-choice.js";
 import { markDirty, views } from "../loop.js";
 import { dropPending, setPending } from "../pending.js";
+import { lightingLines, perKeyPreviewLines, profileKeymapLines } from "../preview-lines.js";
 import {
   PROFILE_FIELDS,
   currentProfile,
@@ -541,7 +544,9 @@ export function renderBoardProfiles() {
   if (!el) return;
   const kb = state.cur;
   const list = readBoardProfiles(kb);
-  const keepsKeymap = !!state.keymapEdit?.layers?.length;
+  // A keymap read for another board must not be saved with, or compared against, this one.
+  const keymapEdit = keymapForBoard(state.keymapEdit, kb);
+  const keepsKeymap = !!keymapEdit?.layers?.length;
   el.innerHTML = `
     <div class="panel-head">
       <div>
@@ -577,7 +582,7 @@ export function renderBoardProfiles() {
       const p = currentProfile();
       const values = {};
       for (const f of PROFILE_FIELDS) values[f] = p[f];
-      const keymap = keymapSnapshot(state.keymapEdit);
+      const keymap = keymapSnapshot(keymapEdit);
       const arr = readBoardProfiles(kb);
       arr.push({ name, profileId: p.id, values, ...(keymap ? { keymap } : {}) });
       writeBoardProfiles(kb, arr);
@@ -591,12 +596,20 @@ export function renderBoardProfiles() {
       const arr = readBoardProfiles(kb);
       const p = arr[+b.dataset.bp];
       if (!p) return;
-      if (!kb.lighting || !kb.keymap) {
-        toast("This keyboard can't take this profile", "bad");
+      const blocked = profileBlockReason(kb, p);
+      if (blocked) {
+        toast(blocked, "bad");
         return;
       }
-      const changes = keymapChanges(p, state.keymapEdit);
+      // Only compare a keymap that belongs to this board. If the Keymap tab was never
+      // opened, Apply reads the layers first instead of silently writing lighting only.
+      const keymapEdit = keymapForBoard(state.keymapEdit, kb);
+      const changes = p.keymap && keymapEdit ? keymapChanges(p, keymapEdit) : [];
+      const layerKeys = (p.keymap?.layers || []).reduce((n, layer) => n + (layer?.length || 0), 0);
+      const keyCount = p.keymap ? (keymapEdit ? changes.length : layerKeys) : 0;
       const prof = profilesById.get(p.profileId) || profiles[0];
+      const before = { id: prof.id, name: prof.name };
+      for (const f of PROFILE_FIELDS) before[f] = prof[f];
       lightingSnapshot();
       for (const f of PROFILE_FIELDS)
         if (p.values && p.values[f] !== undefined) prof[f] = p.values[f];
@@ -604,25 +617,42 @@ export function renderBoardProfiles() {
       store.set("profile", state.profileId);
       saveProfiles();
       state.off = false;
+      const preview = [
+        ...lightingLines(before, prof, PROFILE_FIELDS),
+        ...(p.keymap ? profileKeymapLines(changes, kb.keymap.describe) : []),
+      ];
+      if (p.keymap && !keymapEdit)
+        preview.push(
+          `Keymap: ${p.keymap.layerCount || layerKeys} layers from “${p.name}”. Apply reads them from the keyboard first.`,
+        );
       setPending(
         "light",
-        `Profile: ${p.name}${changes.length ? ` + ${changes.length} keys` : ""}`,
+        `Profile: ${p.name}${keyCount ? ` + ${keyCount} keys` : ""}`,
         async () => {
+          let layers = keymapEdit?.layers || null;
+          if (p.keymap && !layers) {
+            try {
+              layers = await kb.keymap.read();
+            } catch {
+              throw new Error("Couldn’t read the keymap, so nothing was written.");
+            }
+          }
           const now = currentProfile();
           await lighting.apply({ ...now }, hardwareEffectFor(kb, now));
-          for (const c of changes) {
+          if (!p.keymap) return;
+          const todo = keymapChanges(p, { layers, edits: new Map() });
+          for (const c of todo) {
             const got = await kb.keymap.set(c.layer, c.key, c.code);
-            if (state.keymapEdit?.layers?.[c.layer])
-              state.keymapEdit.layers[c.layer][c.key] = got ?? c.code;
+            if (layers?.[c.layer]) layers[c.layer][c.key] = got ?? c.code;
+            if (keymapEdit?.layers?.[c.layer]) keymapEdit.layers[c.layer][c.key] = got ?? c.code;
           }
         },
         restoreLighting,
+        preview,
       );
       renderTune();
       markDirty();
-      toast(
-        `Queued ${p.name}${changes.length ? ` with ${changes.length} keys` : ""} for apply`,
-      );
+      toast(`Queued ${p.name}${keyCount ? ` with ${keyCount} keys` : ""} for apply`);
     };
   });
   $$("#bpList [data-bpd]").forEach((b) => {
@@ -666,6 +696,8 @@ export function renderPerKey() {
   const label = (i) => (typeof api.label === "function" ? api.label(i) : `Key ${i + 1}`);
   const stored = store.get(perKeyStoreKey(kb), {});
   const colors = stored && typeof stored === "object" ? { ...stored } : {};
+  // The colours before this visit, so Discard and Preview can compare against them.
+  const initialColors = { ...colors };
   const painted = () => Object.keys(colors).filter((i) => +i < count).length;
   el.innerHTML = `
     <div class="panel-head">
@@ -721,12 +753,14 @@ export function renderPerKey() {
         toast("Per-key RGB isn't available for this board", "bad");
         return;
       }
-      const before = { ...colors };
+      const before = { ...initialColors };
       const n = painted();
       if (!n) {
         toast("Pick a colour for at least one zone first", "bad");
         return;
       }
+      const previewColors = Object.fromEntries(Object.entries(colors).filter(([i]) => +i < count));
+      const previewBefore = Object.fromEntries(Object.entries(before).filter(([i]) => +i < count));
       setPending(
         "perkey",
         `Per-key lighting (${n} zones)`,
@@ -735,6 +769,7 @@ export function renderPerKey() {
           store.set(perKeyStoreKey(kb), { ...colors });
         },
         () => store.set(perKeyStoreKey(kb), before),
+        perKeyPreviewLines(previewColors, label, previewBefore),
       );
       toast("Queued per-key colours for apply");
     };

@@ -11,13 +11,13 @@ import assert from "node:assert/strict";
       ["0:2", 5],
       ["1:0", 0],
     ]),
-    layers: [[1, 2, 3], [4, 5]],
+    layers: [
+      [1, 2, 3],
+      [4, 5],
+    ],
   };
   const lines = keymapChangeLines(keymapEdit);
-  assert.deepEqual(lines, [
-    "Layer 0, key 2: Key 3 → Key 5",
-    "Layer 1, key 0: Key 4 → none",
-  ]);
+  assert.deepEqual(lines, ["Layer 0, key 2: Key 3 → Key 5", "Layer 1, key 0: Key 4 → none"]);
 
   assert.deepEqual(keymapChangeLines({ edits: new Map() }), []);
   assert.deepEqual(keymapChangeLines(null), []);

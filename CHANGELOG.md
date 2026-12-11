@@ -2,6 +2,15 @@
 
 ## 1.5.0 — 2026-12-10
 
+- **Before/after covers every pending item.** The preview names the profile values, each per-key
+  zone and each key a saved profile will change, not only the unsaved key clicks.
+- **Real starter layers and applied-write undo.** The media and numpad starters fill usable
+  keycodes, Undo last write restores the previous keycodes, and Reset reads the keyboard again
+  instead of showing its cached keymap.
+- **Board profiles write their keymap even if the Keymap tab was never opened.** Apply reads the
+  layers first, and it never compares them with another keyboard's layers.
+- **Compatibility reports name the driver.** The report form carries the connected board's driver,
+  and the issue text includes it.
 - **Per-key lighting writes to real keyboards.** Logitech boards that report per-key lighting
   zones take a colour per zone in one frame. The demo board has a zone for every key, so the
   editor can be tried without hardware. Other boards say why they can't, instead of only failing

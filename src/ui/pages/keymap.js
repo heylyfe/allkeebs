@@ -5,6 +5,14 @@ import { $, $$, esc, icons, toast } from "../dom.js";
 import { markDirty } from "../loop.js";
 import { hero } from "./device.js";
 import { dropPending, setPending } from "../pending.js";
+import {
+  keymapBatch,
+  mergedLayer,
+  pasteLayerEdits,
+  searchKeycodes,
+  starterLayer,
+  undoBatch,
+} from "../keymap-tools.js";
 import { state } from "../state.js";
 import { store } from "../../devices.js";
 
@@ -35,6 +43,7 @@ export async function tabKeymap(el, kb) {
       group: "letters",
       q: "",
       edits: new Map(),
+      history: [],
       error: null,
     };
   const keymapEdit = state.keymapEdit;
@@ -55,6 +64,7 @@ export async function tabKeymap(el, kb) {
         <div class="caps" id="kmLayers">${layerButtons}</div>
         <div class="btns" style="margin:12px 0 0">
           <button class="btn ghost sm" id="kmReset">Reset to keyboard</button>
+          ${keymapEdit.history?.length ? `<button class="btn ghost sm" id="kmUndoWrite">Undo last write</button>` : ""}
           <button class="btn ghost sm" id="kmCopyLayer">Copy layer</button>
           <button class="btn ghost sm" id="kmPasteLayer">Paste layer</button>
           <button class="btn ghost sm" id="kmStarter">Starter: transparent layer</button>
@@ -91,21 +101,29 @@ export async function tabKeymap(el, kb) {
       keymapEdit.edits.clear();
       dropPending("km");
       keymapEdit.layers = null;
+      keymapEdit.history = [];
+      // Drop the cached layers too, or Reset would show the keymap from before the last write.
+      delete kb.keymapCache;
       await tabKeymap($("#tab"), kb);
       toast("Keymap reset to what’s on the keyboard");
+    };
+  const undoWrite = $("#kmUndoWrite");
+  if (undoWrite)
+    undoWrite.onclick = () => {
+      const batch = (keymapEdit.history || []).pop();
+      if (!batch?.length) return;
+      for (const [key, code] of undoBatch(batch)) keymapEdit.edits.set(key, code);
+      queueKeymap();
+      renderKeymapPanel();
+      markDirty();
+      toast("Queued undo of the last write");
     };
   // Copy/paste the whole current layer's pending+saved keycodes.
   const copyBtn = $("#kmCopyLayer");
   if (copyBtn)
     copyBtn.onclick = () => {
       if (!keymapEdit.layers) return;
-      const layer = keymapEdit.layers[keymapEdit.layer];
-      const edits = {};
-      for (const [k, v] of keymapEdit.edits) {
-        const [l, i] = k.split(":").map(Number);
-        if (l === keymapEdit.layer) edits[i] = v;
-      }
-      const merged = layer.map((c, i) => (edits[i] !== undefined ? edits[i] : c));
+      const merged = mergedLayer(keymapEdit.layers, keymapEdit.edits, keymapEdit.layer);
       store.set("km.clipboard", { layer: merged });
       toast("Copied layer " + keymapEdit.layer);
     };
@@ -119,9 +137,8 @@ export async function tabKeymap(el, kb) {
       }
       if (!keymapEdit.layers) return;
       const target = keymapEdit.layers[keymapEdit.layer];
-      clip.layer.forEach((code, i) => {
-        if (target[i] !== code) keymapEdit.edits.set(`${keymapEdit.layer}:${i}`, code);
-      });
+      for (const [key, code] of pasteLayerEdits(keymapEdit.layer, clip.layer, target))
+        keymapEdit.edits.set(key, code);
       queueKeymap();
       renderKeymapPanel();
       markDirty();
@@ -132,10 +149,8 @@ export async function tabKeymap(el, kb) {
     starterBtn.onclick = () => {
       if (!keymapEdit.layers) return;
       const layer = keymapEdit.layer;
-      const trns = 1; // KC_TRNS
-      keymapEdit.layers[layer].forEach((_, i) => {
-        keymapEdit.edits.set(`${layer}:${i}`, trns);
-      });
+      for (const [i, code] of starterLayer("transparent", hero.layout?.keys))
+        keymapEdit.edits.set(`${layer}:${i}`, code);
       queueKeymap();
       renderKeymapPanel();
       markDirty();
@@ -146,28 +161,18 @@ export async function tabKeymap(el, kb) {
     starterPick.onchange = () => {
       const kind = starterPick.value;
       if (!kind || !keymapEdit.layers) return;
-      const layer = keymapEdit.layer,
-        trns = 1,
-        none = 0;
+      const layer = keymapEdit.layer;
       if (kind === "base") {
         for (const k of [...keymapEdit.edits.keys()]) {
           const [l] = k.split(":").map(Number);
           if (l === layer) keymapEdit.edits.delete(k);
         }
       } else {
-        keymapEdit.layers[layer].forEach((_, i) => {
-          let code = trns;
-          if (kind === "blank") code = none;
-          if (kind === "gaming") {
-            const k = hero.layout?.keys?.[i];
-            const label = (k?.label || "").toLowerCase();
-            if (label.includes("win") || label.includes("gui") || label.includes("super") || label.includes("meta"))
-              code = none;
-          }
+        for (const [i, code] of starterLayer(kind, hero.layout?.keys)) {
           const base = keymapEdit.layers[layer][i];
           if (code === base) keymapEdit.edits.delete(`${layer}:${i}`);
           else keymapEdit.edits.set(`${layer}:${i}`, code);
-        });
+        }
       }
       queueKeymap();
       renderKeymapPanel();
@@ -224,13 +229,7 @@ export function renderKeymapPanel() {
   if (!groups.some((g) => g.id === keymapEdit.group)) keymapEdit.group = groups[0]?.id;
   const q = keymapEdit.q.trim().toLowerCase();
   const list = q
-    ? groups
-        .flatMap((g) => g.keycodes)
-        .filter((c) => {
-          const x = kb.keymap.describe(c);
-          return (x.label + " " + x.title).toLowerCase().includes(q);
-        })
-        .slice(0, 160)
+    ? searchKeycodes(groups, keymapEdit.q, kb.keymap.describe)
     : groups.find((g) => g.id === keymapEdit.group)?.keycodes || [];
   const NAMES = {
     letters: "Letters",
@@ -359,12 +358,14 @@ function queueKeymap() {
     "km",
     `${keymapEdit.edits.size} ${keymapEdit.edits.size === 1 ? "key" : "keys"}`,
     async () => {
+      const batch = keymapBatch(keymapEdit.edits, keymapEdit.layers);
       for (const [key, code] of [...keymapEdit.edits]) {
         const [l, i] = key.split(":").map(Number);
         const got = await kb.keymap.set(l, i, code);
         keymapEdit.layers[l][i] = got ?? code;
         keymapEdit.edits.delete(key);
       }
+      keymapEdit.history = [...(keymapEdit.history || []), batch].slice(-20);
       if (keymapEdit.layers[0]) loadKeymapLabels(kb);
     },
     () => {

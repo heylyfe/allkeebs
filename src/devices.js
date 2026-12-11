@@ -835,7 +835,7 @@ export async function turnOffLogitechLighting(client, L) {
   throw new Error("This Logitech keyboard did not report a supported lighting-off command.");
 }
 
-function logitechAdapter(device, client, status) {
+export function logitechAdapter(device, client, status) {
   const kb = base(device, client, status),
     L = status.logitech || {};
   kb.family = "logitech";
@@ -857,9 +857,7 @@ function logitechAdapter(device, client, status) {
       has: { color: true, brightness: !!br, speed: false, effect: zones },
       // 0x8081 boards advertise separate addressable zones, one per key on most recent
       // Logitech keyboards. Those zones take their own colours in one frame.
-      perKey: zoneIds.length
-        ? { count: zoneIds.length, label: (i) => `Zone ${zoneIds[i]}` }
-        : null,
+      perKey: zoneIds.length ? { count: zoneIds.length, label: (i) => `Zone ${zoneIds[i]}` } : null,
       async setPerKey(colors) {
         const list = Object.entries(colors || {})
           .map(([i, hex]) => ({ zone: zoneIds[+i], ...hexToRgb(hex) }))

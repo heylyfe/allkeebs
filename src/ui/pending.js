@@ -3,13 +3,19 @@
 
 import { $, esc, log, toast } from "./dom.js";
 import { keymapChangeLines } from "./keymap-diff.js";
+import { lightingLines } from "./preview-lines.js";
 import { refreshCurrentTab } from "./pages/device.js";
 import { PROFILE_FIELDS, profiles, state } from "./state.js";
 
-export function setPending(id, label, run, revert) {
+export function setPending(id, label, run, revert, preview) {
   const i = state.pending.findIndex((p) => p.id === id);
-  const item = { id, label, run, revert, dev: state.cur };
-  if (i >= 0) state.pending[i] = { ...item, revert: state.pending[i].revert || revert };
+  const item = { id, label, run, revert, dev: state.cur, preview: preview || [] };
+  if (i >= 0)
+    state.pending[i] = {
+      ...item,
+      revert: state.pending[i].revert || revert,
+      preview: preview || state.pending[i].preview || [],
+    };
   else state.pending.push(item);
   renderPending();
 }
@@ -45,27 +51,28 @@ export function renderPending() {
     pv.onclick = () => {
       const lines = [];
       for (const p of state.pending) {
-        if (p.id === "km" && state.keymapEdit) {
+        if (p.preview?.length) {
+          lines.push(...p.preview);
+        } else if (p.id === "km" && state.keymapEdit) {
           const changeLines = keymapChangeLines(state.keymapEdit);
           if (changeLines.length) lines.push(...changeLines);
           else lines.push("• " + p.label);
         } else if (p.id === "light" && state.lightSnap) {
           const snap = state.lightSnap;
-          lines.push(`Lighting: ${snap.id} → ${state.profileId}`);
+          const after = profiles.find((x) => x.id === state.profileId);
+          let before = profiles.find((x) => x.id === snap.id);
           try {
             const beforeVals = JSON.parse(snap.data);
             const bi = profiles.findIndex((x) => x.id === snap.id);
-            const ai = profiles.findIndex((x) => x.id === state.profileId);
-            if (bi >= 0 && ai >= 0 && bi === ai) {
-              for (let j = 0; j < PROFILE_FIELDS.length; j++) {
-                const f = PROFILE_FIELDS[j];
-                if (beforeVals[bi][j] !== profiles[ai][f])
-                  lines.push(`  ${f}: ${beforeVals[bi][j]} → ${profiles[ai][f]}`);
-              }
-            }
+            if (bi >= 0 && beforeVals[bi])
+              before = {
+                ...before,
+                ...Object.fromEntries(PROFILE_FIELDS.map((f, j) => [f, beforeVals[bi][j]])),
+              };
           } catch {
             /* ignore */
           }
+          lines.push(...lightingLines(before, after, PROFILE_FIELDS));
         } else {
           lines.push("• " + p.label);
         }
